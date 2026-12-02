@@ -257,15 +257,15 @@ export const journey: JourneyItem[] = [
         ],
       },
       {
-        heading: "桃園福清營造｜貼近大型工地",
+        heading: "北部營造廠｜貼近大型工地",
         paragraphs: [
-          "畢業後，經由屏科 BIM 老師介紹，我以工讀身分進入桃園福清營造，參與十多棟社會住宅專案。主要工作是到現場對照 BIM 模型查驗，並製作查驗紀錄。",
+          "畢業後，經由屏科 BIM 老師介紹，我以工讀身分進入北部營造廠，參與十多棟社會住宅專案。主要工作是到現場對照 BIM 模型查驗，並製作查驗紀錄。",
           "這份工作在 BIM 建模與技術上的成長有限，卻讓我真正貼近大型工地現場，理解模型與現場之間的距離。",
         ],
         images: [
           {
             src: "/images/BIM/IMG_0593.jpg",
-            alt: "福清營造工地查驗紀錄",
+            alt: "北部營造廠工地查驗紀錄",
             width: 719,
             height: 959,
             caption: "2024/10/22｜每天都在工地查驗",
@@ -282,7 +282,7 @@ export const journey: JourneyItem[] = [
         images: [
           {
             src: "/images/BIM/IMG_0405.mp4",
-            alt: "福清營造剛入住的宿舍空間影片紀錄",
+            alt: "北部營造廠剛入住的宿舍空間影片紀錄",
             width: 1381,
             height: 959,
             mediaType: "video",
@@ -291,7 +291,7 @@ export const journey: JourneyItem[] = [
           },
           {
             src: "/images/BIM/IMG_0616.jpg",
-            alt: "福清營造宿舍房間裡自己買桌子",
+            alt: "北部營造廠宿舍房間裡自己買桌子",
             width: 719,
             height: 959,
             caption: "2024/10/23｜房間空到桌子都要自己去 IKEA 召喚",
@@ -299,7 +299,7 @@ export const journey: JourneyItem[] = [
           },
           {
             src: "/images/BIM/IMG_0617.jpg",
-            alt: "福清營造宿舍房間裡架設桌機",
+            alt: "北部營造廠宿舍房間裡架設桌機",
             width: 719,
             height: 959,
             caption: "2024/10/24｜還是在房間架了桌機",
@@ -323,12 +323,12 @@ export const journey: JourneyItem[] = [
     category: "BIM",
     title: "真正開始累積 BIM 專業",
     summary:
-      "進入義力營造後，我開始把圖面、Dynamo、模型與施工動畫串成能被溝通的工程語言。",
+      "進入中部營造廠後，我開始把圖面、Dynamo、模型與施工動畫串成能被溝通的工程語言。",
     story: [
       {
         heading: "國一甲大型備標案｜讓橋從線條中長出來",
         paragraphs: [
-          "進入義力營造後，第一個接觸的是規模約 160 億元的國一甲大型備標案。我開始接觸圖面識讀、備標流程、輪廓建置、PG Line 描繪與 Dynamo 架設。",
+          "進入中部營造廠後，第一個接觸的是規模約 160 億元的國一甲大型備標案。我開始接觸圖面識讀、備標流程、輪廓建置、PG Line 描繪與 Dynamo 架設。",
           "透過 Dynamo 生成橋梁模型，再使用 Fuzor 將自己建立的模型製作成施工動畫。我開始理解，模型不只是靜態成果，也能呈現施工過程並溝通工程邏輯。",
           "「第一次真正把圖面、程式與模型串在一起，讓一座橋從線條中長出來。」",
         ],
