@@ -25,7 +25,8 @@ export const merlotJournal = [
     aspect: "3 / 4",
   },
   {
-    src: "/images/motorcycles/daytona660/IMG_2404.MOV",
+    src: "/images/motorcycles/daytona660/IMG_2404.mp4",
+    poster: "/images/motorcycles/daytona660/IMG_2404-poster.jpg",
     caption: "第一次參加台中凱旋車聚",
     date: "2025/02/14",
     aspect: "9 / 16",
@@ -206,6 +207,24 @@ export const tofuJournal = [
     date: "2025/11/16",
     aspect: "4 / 3",
   },
+  {
+    src: "/images/motorcycles/gsxr150/IMG_5838.JPG",
+    caption: "幫豆腐換殼，整車拆光光。",
+    date: "2026/11/21",
+    aspect: "4 / 3",
+  },
+  {
+    src: "/images/motorcycles/gsxr150/IMG_5837.JPG",
+    caption: "換整套殼真的有夠累，我拆過不少次了，還是搞了 5 小時。",
+    date: "2026/11/21",
+    aspect: "3 / 4",
+  },
+  {
+    src: "/images/motorcycles/gsxr150/IMG_5835.JPG",
+    caption: "換好嚕～帥的帥的。",
+    date: "2026/11/21",
+    aspect: "3 / 4",
+  },
 ];
 
 export const gsxr150Gallery = [
@@ -232,6 +251,98 @@ export const gsxr150Gallery = [
     alt: "Suzuki GSX-R150 小阿魯（豆腐）生活紀錄照",
     width: 719,
     height: 959,
+  },
+];
+
+export const cbr1000rrGallery = [
+  {
+    src: "/images/motorcycles/cbr1000rr/DSC08684.jpeg",
+    alt: "2016 Honda CBR1000RR Fire Blade SC59 饅頭 — 山路追焦側拍",
+    width: 1052,
+    height: 701,
+  },
+  {
+    src: "/images/motorcycles/cbr1000rr/IMG_8293.jpg",
+    alt: "2016 Honda CBR1000RR Fire Blade SC59 饅頭 — 水壩旁騎乘照",
+    width: 517,
+    height: 919,
+  },
+  {
+    src: "/images/motorcycles/cbr1000rr/0E8C07C9-8B4B-4F82-AA78-132D7402E877-76953-0000171365A1F580.JPG",
+    alt: "2016 Honda CBR1000RR Fire Blade SC59 饅頭 — 車頭特寫",
+    width: 517,
+    height: 919,
+  },
+  {
+    src: "/images/motorcycles/cbr1000rr/03C3C945-8AA7-4183-BA9D-B86E039ADA40-80958-0000187B7872F3F8.JPG",
+    alt: "2016 Honda CBR1000RR Fire Blade SC59 饅頭 — 車殼 CBR Fireblade 字樣特寫",
+    width: 1560,
+    height: 878,
+  },
+  {
+    src: "/images/motorcycles/cbr1000rr/07C9C287-7D88-420C-94C4-61672152EA09-80958-0000187AACB76EBB.JPG",
+    alt: "2016 Honda CBR1000RR Fire Blade SC59 饅頭 — 側殼彩繪與車牌直式特寫",
+    width: 517,
+    height: 919,
+  },
+];
+
+// 饅頭 の生活手帖：CBR1000RR SC59 的影像日誌
+export const mantouJournal = [
+  {
+    src: "/images/motorcycles/cbr1000rr/IMG_5400.jpg",
+    caption: "在阿賢車庫看到老闆 PO 這台車，剛好在家附近，就去看了。",
+    date: "2026/10/14",
+    aspect: "343 / 744",
+  },
+  {
+    src: "/images/motorcycles/cbr1000rr/IMG_5569.mp4",
+    poster: "/images/motorcycles/cbr1000rr/IMG_5569-poster.jpg",
+    caption: "第一次騎出門就是去武嶺，在武嶺的開機動畫。",
+    date: "2026/10/31",
+    aspect: "9 / 16",
+  },
+  {
+    src: "/images/motorcycles/cbr1000rr/IMG_5587.JPG",
+    caption: "在太魯閣拍的，超美。",
+    date: "2026/10/31",
+    aspect: "4 / 3",
+  },
+  {
+    src: "/images/motorcycles/cbr1000rr/IMG_5819.JPG",
+    caption: "牽車後第一次洗車，整台超髒的。前車主真的給我都放在室內，就讓它長灰塵。",
+    date: "2026/11/18",
+    aspect: "4 / 3",
+  },
+  {
+    src: "/images/motorcycles/cbr1000rr/IMG_5825.JPG",
+    caption: "回家跟豆腐的合照。",
+    date: "2026/11/19",
+    aspect: "3 / 4",
+  },
+  {
+    src: "/images/motorcycles/cbr1000rr/IMG_5887.JPG",
+    caption: "幫饅頭換了象徵 SC59 的車牌，特別跑到斗六。",
+    date: "2026/11/27",
+    aspect: "9 / 16",
+  },
+  {
+    src: "/images/motorcycles/cbr1000rr/77709E36-9C46-4E01-9976-1B43C9C06F43-76953-000017037C8BB9FB.JPG",
+    caption: "參加南台車展。",
+    date: "2026/12/05",
+    aspect: "9 / 16",
+  },
+  {
+    src: "/images/motorcycles/cbr1000rr/DSC08703.jpeg",
+    caption: "去 139 幸運地遇到大砲。",
+    date: "2026/12/06",
+    aspect: "3 / 2",
+  },
+  {
+    src: "/images/motorcycles/cbr1000rr/IMG_1157.JPG",
+    caption: "做了屬於自己的車牌螺絲，超帥。",
+    date: "2026/12/06",
+    aspect: "9 / 16",
   },
 ];
 

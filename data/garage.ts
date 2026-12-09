@@ -20,4 +20,7 @@ export const garageOwnership = {
     start: "2025/01/10",
     end: "2026/11/15",
   },
+  mantou: {
+    start: "2026/10/22",
+  },
 } satisfies Record<string, OwnershipDateRange>;

@@ -12,10 +12,12 @@ import { GarageOwnership } from "@/components/GarageOwnership";
 import { garageOwnership } from "@/data/garage";
 import { interestMemories, interests } from "@/data/interests";
 import {
+  cbr1000rrGallery,
   daytonaGallery,
   daytona660360Frames,
   dreamGarage,
   gsxr150Gallery,
+  mantouJournal,
   merlotJournal,
   poolGallery,
   poolJournal,
@@ -380,6 +382,44 @@ export function LifeInterests() {
         <div className="container-x mt-8">
           <Reveal>
             <JournalCarousel items={tofuJournal} />
+          </Reveal>
+        </div>
+
+        <div className="container-x mt-20">
+          <Reveal>
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                <h3 className="garage-model-name">
+                  2016 Honda CBR1000RR Fire Blade SC59
+                </h3>
+                <GarageOwnership
+                  record={garageOwnership.mantou}
+                  className="font-mono text-[11px] text-steel-500/65"
+                />
+              </div>
+              <p className="garage-vehicle-name garage-name-mantou">饅頭</p>
+            </div>
+          </Reveal>
+        </div>
+        <Reveal className="mt-6">
+          <Carousel slides={cbr1000rrGallery} />
+        </Reveal>
+
+        {/* 饅頭 生活手帖 大標 */}
+        <div className="container-x mt-16">
+          <Reveal>
+            <p className="eyebrow">
+              <span className="h-px w-6 bg-merlot-500" aria-hidden />
+              饅頭 · Life Journal
+            </p>
+            <h3 className="garage-model-name mt-4">饅頭 の生活手帖</h3>
+          </Reveal>
+        </div>
+
+        {/* 饅頭 の生活手帖：換頁瀏覽 */}
+        <div className="container-x mt-8">
+          <Reveal>
+            <JournalCarousel items={mantouJournal} />
           </Reveal>
         </div>
 

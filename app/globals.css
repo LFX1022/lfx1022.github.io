@@ -209,6 +209,19 @@
     height: auto;
   }
 
+  /* 饅頭：HRC 三色（白字、紅藍錯位陰影） */
+  .garage-name-mantou {
+    padding-inline-end: .12em;
+    color: #f6f3ee;
+    font-weight: 800;
+    font-style: italic;
+    letter-spacing: .08em;
+    text-shadow:
+      .045em .045em 0 #c8102e,
+      .09em .09em 0 #1f3f94,
+      0 .12em .3em rgb(0 0 0 / 45%);
+  }
+
   /* 車庫分類標題：中文主標疊上低透明度英文襯字，直接保留微水泥背景 */
   .garage-section-heading {
     @apply relative isolate flex min-h-36 flex-col items-center justify-center overflow-hidden text-center sm:min-h-44;

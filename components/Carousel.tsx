@@ -112,7 +112,9 @@ export function Carousel({ slides }: { slides: Slide[] }) {
         aria-hidden
       />
 
-      {/* 左右箭頭 */}
+      {/* 左右箭頭與頁點：只有一張時不顯示 */}
+      {n > 1 && (
+      <>
       <button
         type="button"
         onClick={() => go(-1)}
@@ -147,6 +149,8 @@ export function Carousel({ slides }: { slides: Slide[] }) {
           />
         ))}
       </div>
+      </>
+      )}
     </div>
   );
 }

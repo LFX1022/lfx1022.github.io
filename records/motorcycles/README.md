@@ -9,7 +9,8 @@
 | 小Pool車 | `public/images/motorcycles/POOL/` | `records/motorcycles/POOL/originals/` |
 | RyuGa／R3 | `public/images/motorcycles/R3/` | `records/motorcycles/R3/originals/` |
 | 豆腐 | `public/images/motorcycles/gsxr150/` | `records/motorcycles/gsxr150/originals/` |
-| Merlot／Daytona 660 | `public/images/motorcycles/daytona660/` | 有來源檔時依相同車輛分類保存 |
+| Merlot／Daytona 660 | `public/images/motorcycles/daytona660/` | `records/motorcycles/daytona660/originals/` |
+| 饅頭／CBR1000RR SC59 | `public/images/motorcycles/cbr1000rr/` | `records/motorcycles/cbr1000rr/originals/` |
 
 `originals/` 保存原始 MOV、較大照片與既有來源備份，已由 `.gitignore` 排除，供本機留存。網站透過 `public/` 載入素材。
 
