@@ -209,17 +209,56 @@
     height: auto;
   }
 
-  /* 饅頭：HRC 三色（白字、紅藍錯位陰影） */
+  /*
+   * 饅頭：取自側殼彩繪（07C9C287…JPG）。
+   * 字面是斜切的 HRC 白 → 藍 → 紅，色塊之間用玫瑰銅細線分隔；
+   * 字下方是同一組配色的斜向飾條，左端像車殼上的白色箭形缺口。
+   */
   .garage-name-mantou {
-    padding-inline-end: .12em;
-    color: #f6f3ee;
-    font-weight: 800;
+    --mantou-white: #f7f4ef;
+    --mantou-blue: #1d4fbf;
+    --mantou-red: #c8102e;
+    --mantou-copper: #d79a7c;
+    --mantou-copper-light: #f6cfb4;
+    padding: 0 .16em .2em .02em;
+    color: transparent;
+    font-weight: 900;
     font-style: italic;
     letter-spacing: .08em;
-    text-shadow:
-      .045em .045em 0 #c8102e,
-      .09em .09em 0 #1f3f94,
-      0 .12em .3em rgb(0 0 0 / 45%);
+    background-image: linear-gradient(
+      112deg,
+      var(--mantou-white) 0 44%,
+      var(--mantou-copper-light) 44% 45.2%,
+      var(--mantou-copper) 45.2% 46.4%,
+      var(--mantou-blue) 46.4% 62%,
+      var(--mantou-copper) 62% 63.2%,
+      var(--mantou-copper-light) 63.2% 64.4%,
+      var(--mantou-red) 64.4% 100%
+    );
+    background-clip: text;
+    -webkit-background-clip: text;
+    -webkit-text-stroke: .014em var(--mantou-copper);
+    filter: drop-shadow(.04em .05em 0 rgb(14 22 48 / 85%))
+      drop-shadow(0 .1em .22em rgb(0 0 0 / 38%));
+  }
+
+  .garage-name-mantou::after {
+    content: "";
+    position: absolute;
+    left: .1em;
+    right: .02em;
+    bottom: .02em;
+    height: .16em;
+    background: linear-gradient(
+      180deg,
+      var(--mantou-red) 0 26%,
+      var(--mantou-copper-light) 26% 36%,
+      var(--mantou-white) 36% 60%,
+      var(--mantou-copper) 60% 71%,
+      var(--mantou-blue) 71% 100%
+    );
+    clip-path: polygon(0 50%, .3em 0, 100% 0, calc(100% - .12em) 100%, .3em 100%);
+    pointer-events: none;
   }
 
   /* 車庫分類標題：中文主標疊上低透明度英文襯字，直接保留微水泥背景 */

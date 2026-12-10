@@ -344,6 +344,20 @@ export const mantouJournal = [
     date: "2026/12/06",
     aspect: "9 / 16",
   },
+  {
+    src: "/images/motorcycles/cbr1000rr/IMG_6031.mp4",
+    poster: "/images/motorcycles/cbr1000rr/IMG_6031-poster.jpg",
+    caption: "上了 TSR 排氣管，這個四缸天籟真的很爽。",
+    date: "2026/12/09",
+    aspect: "9 / 16",
+    controls: true,
+  },
+  {
+    src: "/images/motorcycles/cbr1000rr/IMG_6032.JPG",
+    caption: "在阿賢的店跟 Merlot 重逢。一台把位子交給了饅頭，一台接下了這段路，算是一種傳承吧。",
+    date: "2026/12/09",
+    aspect: "4 / 3",
+  },
 ];
 
 // RyuGa の生活手帖：YZF-R3 的影像日誌（改裝、騎乘、道別…）
