@@ -289,14 +289,14 @@ export function LifeInterests() {
               imageOffsetY="-2%"
             />
 
-            <div className="mt-12 border-t border-ink-600/60 pt-10">
+            <div id="daytona-3d" className="mt-12 scroll-mt-24 border-t border-ink-600/60 pt-10">
               <p className="eyebrow">
                 <span className="h-px w-6 bg-merlot-500" aria-hidden />
                 Procedural 3D Model
               </p>
               <h3 className="garage-model-name mt-4">Daytona 660 3D</h3>
               <p className="mt-3 max-w-2xl text-sm leading-relaxed text-steel-400">
-                以 Daytona 660 車身資料建立的可旋轉程序模型，作為實拍 360 之外的立體參考。
+                拖曳旋轉車身，點選零件查看名稱。開啟爆炸圖，從不同角度查看 11 組零件的位置。
               </p>
               <div className="mt-8">
                 <LazyDaytona660ThreeModel />

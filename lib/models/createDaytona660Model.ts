@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 export type DaytonaAssembly = {
   id: string;
@@ -10,6 +11,7 @@ export type DaytonaAssembly = {
 export type Daytona660Model = {
   root: THREE.Group;
   assemblies: DaytonaAssembly[];
+  setExplosion: (progress: number) => void;
 };
 
 type Section = {
@@ -52,16 +54,16 @@ function createMaterials() {
 
   return {
     wine: new THREE.MeshPhysicalMaterial({
-      color: 0x9d1533,
+      color: 0x6c0a19,
       metalness: 0.08,
-      roughness: 0.23,
+      roughness: 0.34,
       roughnessMap: paintRoughness,
       clearcoat: 1,
       clearcoatRoughness: 0.075,
       envMapIntensity: 1.35,
     }),
     wineDark: new THREE.MeshPhysicalMaterial({
-      color: 0x651023,
+      color: 0x45060f,
       metalness: 0.06,
       roughness: 0.28,
       roughnessMap: paintRoughness,
@@ -69,57 +71,50 @@ function createMaterials() {
       clearcoatRoughness: 0.1,
     }),
     black: new THREE.MeshStandardMaterial({ color: 0x090a0c, metalness: 0.24, roughness: 0.58 }),
-    matte: new THREE.MeshStandardMaterial({ color: 0x17191d, metalness: 0.06, roughness: 0.78 }),
+    matte: new THREE.MeshStandardMaterial({ color: 0x232429, metalness: 0.06, roughness: 0.78 }),
     rubber: new THREE.MeshStandardMaterial({
-      color: 0x080809,
+      color: 0x171719,
       metalness: 0,
-      roughness: 0.91,
+      roughness: 1,
       roughnessMap: rubberRoughness,
     }),
-    wheel: new THREE.MeshStandardMaterial({ color: 0x111318, metalness: 0.74, roughness: 0.36 }),
+    wheel: new THREE.MeshStandardMaterial({ color: 0x202126, metalness: 0.74, roughness: 0.36 }),
     cast: new THREE.MeshStandardMaterial({
-      color: 0xa8acae,
-      metalness: 0.9,
+      color: 0xbfc2c6,
+      metalness: 0.77,
       roughness: 0.4,
       roughnessMap: metalRoughness,
     }),
-    darkMetal: new THREE.MeshStandardMaterial({ color: 0x34383d, metalness: 0.8, roughness: 0.42 }),
+    darkMetal: new THREE.MeshStandardMaterial({ color: 0x47484b, metalness: 0.8, roughness: 0.42 }),
     steel: new THREE.MeshStandardMaterial({
-      color: 0xb8bdc0,
-      metalness: 0.95,
-      roughness: 0.28,
+      color: 0xd2d5d8,
+      metalness: 0.84,
+      roughness: 0.46,
       roughnessMap: metalRoughness,
     }),
     exhaust: new THREE.MeshStandardMaterial({ color: 0x777c80, metalness: 0.94, roughness: 0.31 }),
-    gold: new THREE.MeshPhysicalMaterial({
-      color: 0xc5963e,
-      metalness: 0.88,
-      roughness: 0.2,
-      clearcoat: 0.25,
-      clearcoatRoughness: 0.1,
-    }),
     glass: new THREE.MeshPhysicalMaterial({
-      color: 0x263640,
+      color: 0x8299ab,
       transparent: true,
-      opacity: 0.3,
-      transmission: 0.55,
+      opacity: 0.26,
       roughness: 0.07,
       metalness: 0.02,
       clearcoat: 0.7,
       side: THREE.DoubleSide,
       depthWrite: false,
     }),
+    led: new THREE.MeshStandardMaterial({ color: 0xe1ecff, emissive: 0xaaccff, emissiveIntensity: 1.4 }),
     lamp: new THREE.MeshPhysicalMaterial({
-      color: 0x33444f,
-      emissive: 0x8caac2,
+      color: 0x43515b,
+      emissive: 0x92b0cf,
       emissiveIntensity: 0.08,
       roughness: 0.2,
       clearcoat: 1,
     }),
     tailLamp: new THREE.MeshPhysicalMaterial({
-      color: 0x9b001f,
+      color: 0x970f24,
       emissive: 0xff1645,
-      emissiveIntensity: 2.8,
+      emissiveIntensity: 1.6,
       roughness: 0.14,
       clearcoat: 0.8,
     }),
@@ -203,7 +198,7 @@ function loftGeometry(sections: Section[], radialSegments = 32) {
       const b = section * radialSegments + next;
       const c = (section + 1) * radialSegments + next;
       const d = (section + 1) * radialSegments + step;
-      indices.push(a, b, d, b, c, d);
+      indices.push(a, d, b, b, d, c);
     }
   }
 
@@ -216,9 +211,9 @@ function loftGeometry(sections: Section[], radialSegments = 32) {
   uvs.push(0.5, 0.5);
   for (let step = 0; step < radialSegments; step += 1) {
     const next = (step + 1) % radialSegments;
-    indices.push(startCenter, next, step);
+    indices.push(startCenter, step, next);
     const endBase = (sections.length - 1) * radialSegments;
-    indices.push(endCenter, endBase + step, endBase + next);
+    indices.push(endCenter, endBase + next, endBase + step);
   }
 
   const geometry = new THREE.BufferGeometry();
@@ -253,72 +248,43 @@ function extrudedPanel(
   return namedMesh(geometry, material, name);
 }
 
-function ribbonGeometry(sections: Array<{ x: number; y: number; width: number; crown: number }>, across = 12) {
+type Point = [number, number, number];
+
+// Each row spans one contour of the shell. Interpolate both ways so that
+// the nose, lens recesses and wheel arch keep their depth when orbited.
+function shell(rows: Point[][], material: THREE.Material, name: string, side = 1) {
+  const contours = rows.map((row) =>
+    new THREE.CatmullRomCurve3(row.map(([x, y, z]) => new THREE.Vector3(x, y, side * z))),
+  );
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
-  sections.forEach((section, row) => {
-    for (let column = 0; column <= across; column += 1) {
-      const t = (column / across) * 2 - 1;
-      positions.push(section.x, section.y + (1 - t * t) * section.crown, t * section.width);
-      uvs.push(row / Math.max(1, sections.length - 1), column / across);
-    }
-  });
-  for (let row = 0; row < sections.length - 1; row += 1) {
-    for (let column = 0; column < across; column += 1) {
-      const stride = across + 1;
-      const a = row * stride + column;
-      const b = a + 1;
-      const c = a + stride + 1;
-      const d = a + stride;
-      indices.push(a, b, d, b, c, d);
-    }
+  const across = 20;
+  const along = (rows.length - 1) * 5;
+  for (let i = 0; i <= across; i++) {
+    const path = new THREE.CatmullRomCurve3(contours.map((curve) => curve.getPoint(i / across)));
+    path.getPoints(along).forEach((point, j) => {
+      point.toArray(positions, positions.length);
+      uvs.push(i / across, j / along);
+      if (i && j) {
+        const a = i * (along + 1) + j;
+        const b = a - along - 1;
+        indices.push(b - 1, b, a, b - 1, a, a - 1);
+      }
+    });
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  return geometry;
+  material.side = THREE.DoubleSide;
+  return namedMesh(geometry, material, name);
 }
 
-function frontFaceShape(
-  points: Array<[number, number]>,
-  material: THREE.Material,
-  name: string,
-  x: number,
-  y: number,
-) {
-  const shape = new THREE.Shape();
-  shape.moveTo(points[0][0], points[0][1]);
-  points.slice(1).forEach(([u, v]) => shape.lineTo(u, v));
-  shape.closePath();
-  const object = namedMesh(new THREE.ShapeGeometry(shape, 12), material, name);
-  object.rotation.y = Math.PI / 2;
-  object.position.set(x, y, 0);
-  return object;
-}
-
-function textDecal(text: string, width: number, side: number, y: number, x: number, name: string) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 128;
-  const context = canvas.getContext("2d")!;
-  context.clearRect(0, 0, canvas.width, canvas.height);
-  context.fillStyle = "#f5efe7";
-  context.font = "700 58px Arial";
-  context.textAlign = "center";
-  context.textBaseline = "middle";
-  context.fillText(text, 256, 67);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, side: THREE.DoubleSide });
-  const object = namedMesh(new THREE.PlaneGeometry(width, width * 0.25), material, name);
-  object.position.set(x, y, side * 0.366);
-  object.rotation.y = side < 0 ? Math.PI : 0;
-  object.renderOrder = 3;
-  object.castShadow = false;
-  return object;
+function trim(points: Point[], radius: number, material: THREE.Material, name: string, side = 1) {
+  const curve = new THREE.CatmullRomCurve3(points.map(([x, y, z]) => new THREE.Vector3(x, y, z * side)));
+  return namedMesh(new THREE.TubeGeometry(curve, points.length * 5, radius, 6), material, name);
 }
 
 function sideFastener(
@@ -336,220 +302,330 @@ function sideFastener(
   return object;
 }
 
-function sideSeam(
-  points: Array<[number, number]>,
-  side: number,
-  z: number,
-  material: THREE.Material,
-  name: string,
-  radius = 0.006,
-) {
-  const curve = new THREE.CatmullRomCurve3(points.map(([x, y]) => new THREE.Vector3(x, y, side * z)));
-  return namedMesh(new THREE.TubeGeometry(curve, Math.max(12, points.length * 10), radius, 6, false), material, name);
+// Wide outlined "660" from the belly pan: stroke each digit, then hollow it out.
+function drawOutlined660(ctx: CanvasRenderingContext2D) {
+  const digitWidth = 172;
+  const [top, middle, bottom] = [22, 70, 118];
+  ctx.lineJoin = "round";
+  ["6", "6", "0"].forEach((digit, index) => {
+    const trace = (inset: number) => {
+      ctx.beginPath();
+      if (digit === "6") {
+        ctx.moveTo(digitWidth - inset, top);
+        ctx.lineTo(0, top);
+        ctx.lineTo(0, bottom);
+        ctx.lineTo(digitWidth, bottom);
+        ctx.lineTo(digitWidth, middle);
+        ctx.lineTo(14 + inset, middle);
+      } else {
+        ctx.rect(0, top, digitWidth, bottom - top);
+      }
+      ctx.stroke();
+    };
+    ctx.setTransform(1, 0, -0.32, 1, 66 + index * 228, 0);
+    ctx.lineWidth = 32;
+    trace(0);
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.lineWidth = 15;
+    trace(8.5);
+    ctx.globalCompositeOperation = "source-over";
+  });
 }
 
-function addMirroredSideDetail(
-  parent: THREE.Object3D,
-  points: Array<[number, number]>,
-  z: number,
-  material: THREE.Material,
-  name: string,
-  radius = 0.006,
+// Project lettering onto the curved paint so it stays flush from either side.
+function lettering(
+  surfaces: THREE.Mesh[],
+  text: string,
+  side: number,
+  centerX: number,
+  centerY: number,
+  width: number,
+  height: number,
+  slope: number,
 ) {
-  [-1, 1].forEach((side) => {
-    addSurfaceDetail(parent, sideSeam(points, side, z, material, `${name}-${side}`, radius));
-  });
+  const canvas = document.createElement("canvas");
+  canvas.width = 768;
+  canvas.height = 144;
+  const ctx = canvas.getContext("2d")!;
+  ctx.font = "italic 900 108px Arial, sans-serif";
+  ctx.fillStyle = ctx.strokeStyle = "#edeae6";
+  if (text === "660") {
+    drawOutlined660(ctx);
+  } else {
+    ctx.scale(708 / ctx.measureText(text).width, 1);
+    ctx.fillText(text, 5, 112);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+
+  const geometry = new THREE.PlaneGeometry(width, height, 24, 5);
+  const position = geometry.attributes.position;
+  const ray = new THREE.Raycaster();
+  ray.ray.direction.set(0, 0, -side);
+  for (const surface of surfaces) surface.updateMatrixWorld();
+  for (let i = 0; i < position.count; i++) {
+    const dx = position.getX(i) * side;
+    const x = centerX + dx;
+    const y = centerY + position.getY(i) + slope * dx;
+    ray.ray.origin.set(x, y, side);
+    const hit = ray.intersectObjects(surfaces, false)[0];
+    position.setXYZ(i, x, y, (hit?.point.z ?? side * 0.3) + side * 0.002);
+  }
+  const decal = namedMesh(geometry, new THREE.MeshBasicMaterial({
+    map: texture, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1,
+  }), `${text}-decal-${side}`);
+  decal.castShadow = false;
+  decal.renderOrder = 2;
+  return decal;
+}
+
+function subgroup(parent: THREE.Group, name: string) {
+  const group = new THREE.Group();
+  group.name = name;
+  parent.add(group);
+  return group;
+}
+
+function tireFinish(rubber: THREE.MeshStandardMaterial) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 128;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, 1024, 128);
+  ctx.lineCap = "round";
+  ctx.lineWidth = 2.3;
+  ctx.strokeStyle = "#424242";
+  // The lathe UV runs around the wheel horizontally and across the tread vertically.
+  for (let i = 0; i < 32; i++) {
+    for (const side of [-1, 1]) {
+      const start = i * 32 + (side > 0 ? 5 : 12);
+      ctx.beginPath();
+      ctx.moveTo(start, 59 + side * (i % 2 ? 5 : 14));
+      ctx.bezierCurveTo(start + 9, 59 + side * 14, start + 7, 59 + side * 22, start + 18, 59 + side * 31);
+      ctx.stroke();
+    }
+  }
+  const material = rubber.clone();
+  material.bumpMap = new THREE.CanvasTexture(canvas);
+  material.bumpScale = 0.002;
+  return material;
+}
+
+function brakeRotor(radius: number, count: number) {
+  const outer = new THREE.Shape();
+  outer.absarc(0, 0, radius, 0, Math.PI * 2, false);
+  const center = new THREE.Path();
+  center.absarc(0, 0, radius * 0.72, 0, Math.PI * 2, true);
+  outer.holes.push(center);
+  for (let i = 0; i < count; i++) {
+    for (const row of [0, 1, 2]) {
+      const angle = (i + row * 0.28) / count * Math.PI * 2;
+      const r = radius * (0.78 + row * 0.083);
+      const hole = new THREE.Path();
+      for (let step = 0; step < 8; step++) {
+        const t = -step * Math.PI / 4;
+        const x = r * Math.cos(angle) + 0.0055 * Math.cos(t);
+        const y = r * Math.sin(angle) + 0.0055 * Math.sin(t);
+        if (step === 0) hole.moveTo(x, y);
+        else hole.lineTo(x, y);
+      }
+      hole.closePath();
+      outer.holes.push(hole);
+    }
+  }
+  return new THREE.ShapeGeometry(outer, 40);
 }
 
 function createWheel(x: number, width: number, materials: DaytonaMaterials, name: string) {
   const group = new THREE.Group();
+  const front = name === "front-wheel";
+  const radius = front ? 0.505 : 0.53;
   group.name = name;
-  group.userData.partLabel = name === "front-wheel" ? "前輪與雙碟煞" : "後輪與傳動";
-  group.position.set(x, 0.52, 0);
-
-  group.add(namedMesh(new THREE.TorusGeometry(0.49, 0.105, 24, 96), materials.rubber, `${name}-tire`));
-  group.add(namedMesh(new THREE.TorusGeometry(0.34, 0.035, 14, 72), materials.wheel, `${name}-rim`));
-
-  const hub = namedMesh(new THREE.CylinderGeometry(0.07, 0.07, width, 24), materials.darkMetal, `${name}-hub`);
+  group.position.set(x, radius, 0);
+  const profile = [
+    [0.35, -0.76], [0.373, -0.96], [0.405, -1], [radius - 0.056, -0.89],
+    [radius - 0.023, -0.62], [radius - 0.006, -0.32], [radius, 0],
+    [radius - 0.006, 0.32], [radius - 0.023, 0.62], [radius - 0.056, 0.89],
+    [0.405, 1], [0.373, 0.96], [0.35, 0.76], [0.35, -0.76],
+  ];
+  const tire = new THREE.LatheGeometry(profile.map(([r, z]) => new THREE.Vector2(r, z * width / 2)), 96);
+  group.add(namedMesh(tire.rotateX(Math.PI / 2), tireFinish(materials.rubber), `${name}-tire`));
+  const rim = new THREE.LatheGeometry([
+    new THREE.Vector2(0.363, -width * 0.4), new THREE.Vector2(0.34, -width * 0.4),
+    new THREE.Vector2(0.34, width * 0.4), new THREE.Vector2(0.363, width * 0.4),
+  ], 72);
+  group.add(namedMesh(rim.rotateX(Math.PI / 2), materials.wheel, `${name}-rim`));
+  for (const side of [-1, 1]) {
+    const lip = namedMesh(new THREE.TorusGeometry(0.362, 0.01, 8, 72), materials.wheel, `${name}-lip-${side}`);
+    lip.position.z = side * width * 0.4;
+    group.add(lip);
+  }
+  const hub = namedMesh(new THREE.CylinderGeometry(0.075, 0.075, front ? 0.31 : 0.39, 24), materials.darkMetal, `${name}-hub`);
   hub.rotation.x = Math.PI / 2;
   group.add(hub);
-
-  for (let index = 0; index < 5; index += 1) {
-    const angle = (index / 5) * Math.PI * 2;
-    [-0.07, 0.07].forEach((z, pair) => {
-      const start = new THREE.Vector3(Math.cos(angle) * 0.075, Math.sin(angle) * 0.075, z);
-      const endAngle = angle + (pair ? 0.2 : -0.2);
-      const end = new THREE.Vector3(Math.cos(endAngle) * 0.315, Math.sin(endAngle) * 0.315, z * 0.55);
-      group.add(tubeBetween(start, end, 0.014, materials.wheel, `${name}-spoke-${index}-${pair}`, 10));
-    });
+  const spokes = subgroup(group, front ? "front-spokes" : "rear-spokes");
+  for (let i = 0; i < 5; i++) {
+    const spoke = extrudedPanel([
+      [0.04, -0.03], [0.18, -0.014], [0.31, -0.035], [0.35, -0.065],
+      [0.35, 0.026], [0.3, 0.004], [0.16, 0.026], [0.04, 0.045],
+    ], width * 0.32, materials.wheel, `${name}-spoke-${i}`, 0.006);
+    spoke.rotation.z = i * Math.PI * 0.4 + 0.18;
+    spokes.add(spoke);
   }
-
-  const tread = new THREE.InstancedMesh(new THREE.BoxGeometry(0.035, 0.007, width * 0.52), materials.rubber, 42);
-  tread.name = `${name}-tread-bands`;
-  const matrix = new THREE.Matrix4();
-  const quaternion = new THREE.Quaternion();
-  for (let index = 0; index < 42; index += 1) {
-    const angle = (index / 42) * Math.PI * 2;
-    quaternion.setFromAxisAngle(new THREE.Vector3(0, 0, 1), angle + Math.PI / 2 + (index % 2 ? 0.08 : -0.08));
-    matrix.compose(
-      new THREE.Vector3(Math.cos(angle) * 0.583, Math.sin(angle) * 0.583, 0),
-      quaternion,
-      new THREE.Vector3(1, 1, 0.82),
-    );
-    tread.setMatrixAt(index, matrix);
-  }
-  tread.castShadow = true;
-  tread.instanceMatrix.needsUpdate = true;
-  addSurfaceDetail(group, tread);
-
-  const discSides = name === "front-wheel" ? [-0.17, 0.17] : [0.19];
-  discSides.forEach((z, discIndex) => {
-    const disc = namedMesh(new THREE.CylinderGeometry(name === "front-wheel" ? 0.29 : 0.23, name === "front-wheel" ? 0.29 : 0.23, 0.016, 64), materials.steel, `${name}-disc-${discIndex}`);
-    disc.rotation.x = Math.PI / 2;
+  const brakes = subgroup(group, front ? "brake-system" : "rear-brake-system");
+  const rotors = subgroup(brakes, front ? "disc-hole-field" : "rear-disc-hole-field");
+  const outer = front ? 0.261 : 0.185;
+  const rotor = brakeRotor(outer, front ? 32 : 22);
+  for (const z of front ? [-0.14, 0.14] : [0.19]) {
+    const disc = namedMesh(rotor, materials.steel, `${name}-disc-${z}`);
+    disc.material.side = THREE.DoubleSide;
     disc.position.z = z;
-    group.add(disc);
-    const carrier = namedMesh(new THREE.CylinderGeometry(0.18, 0.18, 0.022, 32), materials.darkMetal, `${name}-disc-carrier-${discIndex}`);
-    carrier.rotation.x = Math.PI / 2;
-    carrier.position.z = z;
-    group.add(carrier);
-
-    const holeCount = 18;
-    const holes = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.012, 0.012, 0.024, 10), materials.black, holeCount);
-    holes.name = `${name}-disc-holes-${discIndex}`;
-    const holeQuaternion = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
-    for (let index = 0; index < holeCount; index += 1) {
-      const angle = (index / holeCount) * Math.PI * 2;
-      matrix.compose(new THREE.Vector3(Math.cos(angle) * 0.247, Math.sin(angle) * 0.247, z), holeQuaternion, new THREE.Vector3(1, 1, 1));
-      holes.setMatrixAt(index, matrix);
+    rotors.add(disc);
+    for (let i = 0; i < 7; i++) {
+      const arm = extrudedPanel([[0.052, -0.023], [outer * 0.74, 0.011], [outer * 0.746, 0.056], [0.052, 0.013]], 0.016, materials.darkMetal, `${name}-carrier-${z}-${i}`, 0.002);
+      arm.position.z = z;
+      arm.rotation.z = 2 * Math.PI * i / 7;
+      brakes.add(arm);
     }
-    holes.instanceMatrix.needsUpdate = true;
-    addSurfaceDetail(group, holes);
-  });
+  }
   return group;
 }
 
 function addFrontAssembly(assembly: THREE.Group, materials: DaytonaMaterials) {
-  const wheel = createWheel(1.22, 0.38, materials, "front-wheel");
-  assembly.add(wheel);
-  [-0.19, 0.19].forEach((z, sideIndex) => {
-    assembly.add(
-      tubeBetween(new THREE.Vector3(1.22, 0.56, z), new THREE.Vector3(0.9, 1.47, z), 0.036, materials.gold, `fork-gold-${sideIndex}`, 18),
-      tubeBetween(new THREE.Vector3(1.22, 0.53, z), new THREE.Vector3(1.08, 0.94, z), 0.045, materials.cast, `fork-slider-${sideIndex}`, 18),
+  const fork = subgroup(assembly, "fork-system");
+  const bars = subgroup(assembly, "handlebar-controls");
+  for (const side of [-1, 1]) {
+    const z = side * 0.18;
+    fork.add(
+      tubeBetween(new THREE.Vector3(1.22, 0.505, z), new THREE.Vector3(0.755, 1.61, z), 0.037, materials.steel, `fork-slider-${side}`),
+      tubeBetween(new THREE.Vector3(1.035, 0.94, z), new THREE.Vector3(0.755, 1.61, z), 0.052, materials.black, `fork-sleeve-${side}`),
+      sideFastener(1.22, 0.505, side, 0.189, materials.darkMetal, `front-axle-${side}`, 0.056),
     );
-    const caliper = namedMesh(new THREE.CapsuleGeometry(0.055, 0.14, 5, 12), materials.darkMetal, `front-caliper-${sideIndex}`);
-    caliper.position.set(1.03, 0.64, z * 1.07);
-    caliper.rotation.z = -0.3;
-    assembly.add(caliper);
-
-    const brakeLine = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0.87, 1.47, z),
-      new THREE.Vector3(0.92, 1.25, z * 1.08),
-      new THREE.Vector3(1.0, 0.92, z * 1.14),
-      new THREE.Vector3(1.03, 0.68, z * 1.14),
-    ]);
-    assembly.add(namedMesh(new THREE.TubeGeometry(brakeLine, 32, 0.008, 6, false), materials.black, `front-brake-line-${sideIndex}`));
-  });
-  assembly.add(tubeBetween(new THREE.Vector3(0.88, 1.47, -0.26), new THREE.Vector3(0.88, 1.47, 0.26), 0.032, materials.darkMetal, "triple-clamp"));
-
-  const fender = namedMesh(new THREE.TorusGeometry(0.535, 0.034, 10, 42, Math.PI * 0.82), materials.wine, "front-fender");
-  fender.rotation.z = Math.PI * 0.09;
-  fender.scale.z = 2.7;
-  assembly.add(fender);
-  addMirroredSideDetail(assembly, [[0.91, 0.97], [1.18, 1.05], [1.47, 0.96]], 0.24, materials.wineDark, "front-fender-crease", 0.008);
-
-  [-1, 1].forEach((side) => {
-    const stem = tubeBetween(
-      new THREE.Vector3(0.91, 1.49, side * 0.18),
-      new THREE.Vector3(0.79, 1.54, side * 0.43),
-      0.018,
-      materials.darkMetal,
-      `clip-on-${side}`,
-      10,
+    const caliper = namedMesh(new THREE.CapsuleGeometry(0.054, 0.105, 4, 10), materials.darkMetal, `front-caliper-${side}`);
+    caliper.position.set(1.008, 0.594, z);
+    caliper.rotation.z = -0.39;
+    fork.add(caliper);
+    const mount = extrudedPanel([[1.003, 0.64], [1.09, 0.699], [1.23, 0.501], [1.191, 0.461], [1.012, 0.53]], 0.049, materials.black, `caliper-mount-${side}`, 0.006);
+    mount.position.z = z * 0.92;
+    fork.add(mount);
+    fork.add(trim([[0.855, 1.47, 0.184], [0.942, 1.062, 0.198], [1.052, 0.775, 0.204], [1.004, 0.65, 0.2]], 0.008, materials.black, `brake-hose-${side}`, side));
+    bars.add(trim([[0.704, 1.613, 0.348], [0.728, 1.59, 0.414], [0.639, 1.528, 0.609]], 0.009, materials.cast, `lever-${side}`, side));
+    const guard = extrudedPanel([[1.01, 0.97], [1.17, 1.01], [1.13, 0.91], [1.16, 0.65], [1.1, 0.68]], 0.028, materials.black, `fender-leg-${side}`);
+    guard.position.z = z;
+    fork.add(guard);
+    bars.add(
+      tubeBetween(new THREE.Vector3(0.76, 1.6, z), new THREE.Vector3(0.61, 1.62, side * 0.41), 0.022, materials.cast, `clip-on-${side}`),
+      tubeBetween(new THREE.Vector3(0.61, 1.62, side * 0.4), new THREE.Vector3(0.53, 1.57, side * 0.61), 0.032, materials.rubber, `grip-${side}`),
     );
-    assembly.add(stem);
-    const grip = namedMesh(new THREE.CylinderGeometry(0.035, 0.035, 0.23, 14), materials.rubber, `grip-${side}`);
-    grip.rotation.x = Math.PI / 2;
-    grip.position.set(0.79, 1.54, side * 0.5);
-    assembly.add(grip);
-
-    const barEnd = namedMesh(new THREE.SphereGeometry(0.043, 14, 10), materials.steel, `bar-end-${side}`);
-    barEnd.scale.set(1, 0.72, 0.72);
-    barEnd.position.set(0.78, 1.54, side * 0.63);
-    assembly.add(barEnd);
-  });
+  }
+  assembly.add(tubeBetween(new THREE.Vector3(0.75, 1.6, -0.22), new THREE.Vector3(0.75, 1.6, 0.22), 0.042, materials.cast, "triple-clamp"));
+  assembly.add(trim([[0.75, 1.57, 0], [0.82, 1.58, 0], [0.82, 1.61, 0]], 0.03, materials.black, "instrument-stay"));
+  const dash = namedMesh(new THREE.BoxGeometry(0.057, 0.145, 0.264), materials.black, "instrument-cluster");
+  dash.position.set(0.82, 1.633, 0);
+  dash.rotation.z = -0.36;
+  bars.add(dash);
+  const arch: Point[][] = [];
+  for (let i = 0; i <= 9; i++) {
+    const angle = 0.95 + i * 0.19;
+    arch.push([-1, -0.65, 0, 0.65, 1].map((t): Point => {
+      const r = 0.558 - 0.054 * t * t;
+      return [1.22 + r * Math.cos(angle), 0.505 + r * Math.sin(angle), t * 0.145];
+    }));
+  }
+  assembly.add(shell(arch, materials.black, "front-fender"));
 }
 
 function addChassis(assembly: THREE.Group, materials: DaytonaMaterials) {
+  const subframe = subgroup(assembly, "subframe");
   [-1, 1].forEach((side) => {
     const z = side * 0.265;
     assembly.add(
-      tubeBetween(new THREE.Vector3(0.66, 1.28, z), new THREE.Vector3(-0.35, 0.78, z), 0.075, materials.cast, `frame-main-${side}`, 18),
-      tubeBetween(new THREE.Vector3(0.52, 1.12, z), new THREE.Vector3(-0.26, 0.55, z), 0.052, materials.cast, `frame-lower-${side}`, 16),
-      tubeBetween(new THREE.Vector3(-0.4, 1.18, side * 0.2), new THREE.Vector3(-1.12, 1.32, side * 0.18), 0.035, materials.darkMetal, `subframe-upper-${side}`, 12),
-      tubeBetween(new THREE.Vector3(-0.35, 0.85, side * 0.2), new THREE.Vector3(-1.08, 1.22, side * 0.18), 0.03, materials.darkMetal, `subframe-lower-${side}`, 12),
+      tubeBetween(new THREE.Vector3(0.66, 1.31, z), new THREE.Vector3(-0.35, 0.78, z), 0.075, materials.darkMetal, `frame-main-${side}`, 18),
+      tubeBetween(new THREE.Vector3(0.52, 1.12, z), new THREE.Vector3(-0.26, 0.55, z), 0.052, materials.darkMetal, `frame-lower-${side}`, 16),
+    );
+    subframe.add(
+      tubeBetween(new THREE.Vector3(-0.4, 1.18, side * 0.2), new THREE.Vector3(-1.12, 1.48, side * 0.18), 0.035, materials.darkMetal, `subframe-upper-${side}`, 12),
+      tubeBetween(new THREE.Vector3(-0.35, 0.85, side * 0.2), new THREE.Vector3(-1.08, 1.42, side * 0.18), 0.03, materials.darkMetal, `subframe-lower-${side}`, 12),
     );
   });
+  const spine = extrudedPanel([
+    [-0.64, 1.21], [-0.28, 1.345], [0.04, 1.436], [0.5, 1.435],
+    [0.74, 1.35], [0.46, 1.23], [-0.21, 1.16], [-0.417, 0.983],
+  ], 0.536, materials.matte, "frame-spars");
+  assembly.add(spine);
   const steeringHead = namedMesh(new THREE.CylinderGeometry(0.105, 0.105, 0.56, 24), materials.darkMetal, "steering-head");
   steeringHead.rotation.x = Math.PI / 2;
   steeringHead.position.set(0.67, 1.27, 0);
   assembly.add(steeringHead);
 
-  const radiator = namedMesh(new THREE.BoxGeometry(0.13, 0.54, 0.56), materials.darkMetal, "radiator");
-  radiator.position.set(0.57, 0.83, 0);
+  assembly.add(tubeBetween(new THREE.Vector3(0.67, 1.27, 0), new THREE.Vector3(0.76, 1.57, 0), 0.066, materials.darkMetal, "steering-neck"));
+  for (const side of [-1, 1]) {
+    const heel = extrudedPanel([[-0.633, 0.848], [-0.475, 0.825], [-0.391, 0.741], [-0.53, 0.756]], 0.029, materials.cast, `heel-guard-${side}`, 0.007);
+    heel.position.z = side * 0.365;
+    assembly.add(heel, trim([[-0.388, 0.74, 0.32], [-0.52, 0.707, 0.36], [-0.54, 0.58, 0.39], [-0.32, 0.58, 0.33]], 0.022, materials.darkMetal, `rearset-${side}`, side));
+    assembly.add(trim([[-0.601, 1.19, 0.21], [-0.61, 1.046, 0.265], [-0.83, 0.935, 0.287], [-0.901, 1.011, 0.31]], 0.021, materials.darkMetal, `passenger-peg-${side}`, side));
+  }
+  const cooling = subgroup(assembly, "cooling-system");
+  const radiator = namedMesh(new THREE.BoxGeometry(0.135, 0.615, 0.56), materials.darkMetal, "radiator");
+  radiator.position.set(0.586, 0.895, 0);
   radiator.rotation.z = -0.1;
-  assembly.add(radiator);
+  cooling.add(radiator);
   const fins = new THREE.InstancedMesh(new THREE.BoxGeometry(0.018, 0.48, 0.012), materials.cast, 26);
   fins.name = "radiator-fin-field";
   const matrix = new THREE.Matrix4();
   for (let index = 0; index < 26; index += 1) {
-    matrix.makeTranslation(0.64, 0.83, -0.25 + (index / 25) * 0.5);
+    matrix.makeTranslation(0.662, 0.895, -0.25 + (index / 25) * 0.5);
     fins.setMatrixAt(index, matrix);
   }
   fins.instanceMatrix.needsUpdate = true;
-  addSurfaceDetail(assembly, fins);
+  addSurfaceDetail(cooling, fins);
 
   [-1, 1].forEach((side) => {
     const framePlate = extrudedPanel([
-      [-0.76, 1.08], [-0.48, 1.24], [0.06, 1.14], [0.29, 0.96],
-      [0.08, 0.82], [-0.47, 0.82], [-0.76, 0.94],
+      [-0.41, 0.99], [-0.244, 1.17], [0.186, 1.242], [0.295, 1.214],
+      [-0.222, 0.967], [-0.231, 0.54], [-0.312, 0.52],
     ], 0.045, materials.cast, `cast-frame-side-plate-${side}`, 0.01);
-    framePlate.position.z = side * 0.335;
+    framePlate.position.z = side * 0.306;
     addSurfaceDetail(assembly, framePlate);
 
-    const pivotBoss = sideFastener(-0.31, 0.85, side, 0.372, materials.darkMetal, `swingarm-pivot-boss-${side}`, 0.048);
+    const pivotBoss = sideFastener(-0.31, 0.71, side, 0.34, materials.darkMetal, `swingarm-pivot-boss-${side}`, 0.048);
     addSurfaceDetail(assembly, pivotBoss);
   });
 }
 
-function addPowertrain(assembly: THREE.Group, materials: DaytonaMaterials) {
+function addPowertrain(assembly: THREE.Group, exhaust: THREE.Group, materials: DaytonaMaterials) {
   const crankcase = namedMesh(new THREE.SphereGeometry(0.42, 32, 22), materials.darkMetal, "engine-crankcase");
   crankcase.scale.set(1.12, 0.9, 0.82);
   crankcase.position.set(-0.03, 0.68, 0);
   assembly.add(crankcase);
 
+  const headers = subgroup(exhaust, "header-triple");
   [-0.19, 0, 0.19].forEach((z, index) => {
     const cylinder = namedMesh(new THREE.CylinderGeometry(0.12, 0.14, 0.36, 20), materials.darkMetal, `triple-cylinder-${index}`);
     cylinder.position.set(0.14, 0.96, z);
     cylinder.rotation.z = -0.14;
     assembly.add(cylinder);
     const headerCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0.28, 0.88, z),
-      new THREE.Vector3(0.4, 0.61, z * 0.9),
-      new THREE.Vector3(0.34, 0.31, z * 0.75),
-      new THREE.Vector3(-0.2, 0.22, -0.22),
-      new THREE.Vector3(-0.55, 0.28, -0.29),
+      new THREE.Vector3(0.333, 0.82, z),
+      new THREE.Vector3(0.51, 0.55, z * 0.9),
+      new THREE.Vector3(0.48, 0.33, z * 0.75),
+      new THREE.Vector3(0.02, 0.304, z * 0.48),
+      new THREE.Vector3(-0.35, 0.34, 0.126),
     ]);
-    assembly.add(namedMesh(new THREE.TubeGeometry(headerCurve, 42, 0.027, 10, false), materials.exhaust, `exhaust-header-${index}`));
+    headers.add(namedMesh(new THREE.TubeGeometry(headerCurve, 42, 0.027, 10, false), materials.exhaust, `exhaust-header-${index}`));
   });
 
+  const covers = subgroup(assembly, "engine-cover-ribs");
   [-1, 1].forEach((side) => {
-    const cover = namedMesh(new THREE.CylinderGeometry(0.245, 0.245, 0.05, 40), materials.darkMetal, `engine-cover-${side}`);
+    const cover = namedMesh(new THREE.CylinderGeometry(0.176, 0.176, 0.05, 40), materials.darkMetal, `engine-cover-${side}`);
     cover.rotation.x = Math.PI / 2;
-    cover.position.set(-0.12, 0.66, side * 0.35);
+    cover.position.set(-0.04, 0.797, side * 0.35);
     assembly.add(cover);
-    const ring = namedMesh(new THREE.TorusGeometry(0.18, 0.012, 10, 40), materials.cast, `engine-cover-ring-${side}`);
-    ring.position.set(-0.12, 0.66, side * 0.38);
-    addSurfaceDetail(assembly, ring);
+    const ring = namedMesh(new THREE.TorusGeometry(0.134, 0.009, 10, 40), materials.cast, `engine-cover-ring-${side}`);
+    ring.position.set(-0.04, 0.797, side * 0.38);
+    addSurfaceDetail(covers, ring);
 
     const boltCount = 8;
     const bolts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.014, 0.012, 0.014, 10), materials.steel, boltCount);
@@ -559,16 +635,21 @@ function addPowertrain(assembly: THREE.Group, materials: DaytonaMaterials) {
     for (let index = 0; index < boltCount; index += 1) {
       const angle = (index / boltCount) * Math.PI * 2;
       matrix.compose(
-        new THREE.Vector3(-0.12 + Math.cos(angle) * 0.155, 0.66 + Math.sin(angle) * 0.155, side * 0.41),
+        new THREE.Vector3(-0.04 + Math.cos(angle) * 0.155, 0.797 + Math.sin(angle) * 0.155, side * 0.382),
         quaternion,
         new THREE.Vector3(1, 1, 1),
       );
       bolts.setMatrixAt(index, matrix);
     }
     bolts.instanceMatrix.needsUpdate = true;
-    addSurfaceDetail(assembly, bolts);
+    addSurfaceDetail(covers, bolts);
   });
 
+  for (const side of [-1, 1]) {
+    const casing = extrudedPanel([[0.011, 0.545], [0.183, 0.85], [0.299, 0.711], [0.227, 0.515], [0.126, 0.491]], 0.061, materials.darkMetal, `aux-case-${side}`, 0.018);
+    casing.position.z = side * 0.289;
+    assembly.add(casing, sideFastener(0.135, 0.598, side, 0.341, materials.exhaust, `case-cap-${side}`, 0.086));
+  }
   const finMatrix = new THREE.Matrix4();
   const cylinderFins = new THREE.InstancedMesh(new THREE.BoxGeometry(0.27, 0.012, 0.31), materials.cast, 9);
   cylinderFins.name = "triple-cylinder-cooling-fins";
@@ -579,225 +660,230 @@ function addPowertrain(assembly: THREE.Group, materials: DaytonaMaterials) {
   cylinderFins.instanceMatrix.needsUpdate = true;
   addSurfaceDetail(assembly, cylinderFins);
 
-  const collector = namedMesh(new THREE.CapsuleGeometry(0.13, 0.48, 8, 18), materials.exhaust, "exhaust-collector");
+  const sump = extrudedPanel([[-0.16, 0.436], [0.536, 0.385], [0.53, 0.24], [0.013, 0.228]], 0.39, materials.cast, "lower-heat-shield");
+  exhaust.add(sump);
+  const collector = namedMesh(new THREE.CapsuleGeometry(0.108, 0.48, 8, 18), materials.exhaust, "exhaust-collector");
   collector.rotation.z = Math.PI / 2 - 0.12;
-  collector.position.set(-0.46, 0.28, -0.28);
+  collector.position.set(-0.362, 0.32, 0.154);
   collector.scale.z = 0.72;
-  assembly.add(collector);
-  const heatShield = namedMesh(new THREE.CapsuleGeometry(0.105, 0.42, 7, 18), materials.cast, "exhaust-heat-shield");
-  heatShield.rotation.z = Math.PI / 2 - 0.12;
-  heatShield.position.set(-0.48, 0.33, -0.36);
-  heatShield.scale.z = 0.35;
-  assembly.add(heatShield);
+  exhaust.add(collector);
+  const heatShield = extrudedPanel([
+    [-0.758, 0.483], [-0.693, 0.517], [-0.605, 0.469], [-0.323, 0.355],
+    [-0.336, 0.308], [-0.656, 0.33], [-0.749, 0.378],
+  ], 0.1, materials.cast, "exhaust-heat-shield", 0.016);
+  heatShield.position.z = 0.26;
+  exhaust.add(heatShield);
   const outlet = namedMesh(new THREE.CylinderGeometry(0.075, 0.085, 0.13, 22), materials.black, "exhaust-outlet");
-  outlet.rotation.z = Math.PI / 2;
-  outlet.position.set(-0.82, 0.33, -0.35);
-  assembly.add(outlet);
+  outlet.quaternion.setFromUnitVectors(UP, new THREE.Vector3(-0.69, 0.21, 0.69).normalize());
+  outlet.position.set(-0.67, 0.424, 0.301);
+  exhaust.add(outlet);
 
   const outletRing = namedMesh(new THREE.TorusGeometry(0.086, 0.01, 8, 28), materials.steel, "exhaust-outlet-ring");
-  outletRing.rotation.y = Math.PI / 2;
-  outletRing.position.set(-0.885, 0.33, -0.35);
-  addSurfaceDetail(assembly, outletRing);
-  addSurfaceDetail(assembly, tubeBetween(new THREE.Vector3(-0.28, 0.36, -0.37), new THREE.Vector3(-0.72, 0.38, -0.43), 0.01, materials.steel, "exhaust-heat-shield-rib", 8));
+  outletRing.lookAt(-0.69, 0.21, 0.69);
+  outletRing.position.set(-0.715, 0.438, 0.346);
+  addSurfaceDetail(exhaust, outletRing);
+  addSurfaceDetail(exhaust, tubeBetween(new THREE.Vector3(-0.28, 0.36, 0.297), new THREE.Vector3(-0.72, 0.38, 0.297), 0.01, materials.steel, "exhaust-heat-shield-rib", 8));
 }
 
-function addBodywork(assembly: THREE.Group, materials: DaytonaMaterials) {
-  const frontCowl = namedMesh(loftGeometry([
-    { x: 0.5, y: 1.21, top: 0.18, bottom: 0.17, width: 0.31 },
-    { x: 0.76, y: 1.25, top: 0.25, bottom: 0.23, width: 0.37 },
-    { x: 1.12, y: 1.23, top: 0.23, bottom: 0.21, width: 0.37 },
-    { x: 1.42, y: 1.17, top: 0.16, bottom: 0.14, width: 0.3 },
-  ], 36), materials.wine, "front-cowl");
-  assembly.add(frontCowl);
-  addMirroredSideDetail(assembly, [[0.55, 1.31], [0.83, 1.4], [1.24, 1.28]], 0.285, materials.wineDark, "front-cowl-shoulder-crease", 0.007);
+function addLights(assembly: THREE.Group, materials: DaytonaMaterials, side: number) {
+  const bezel: Point[][] = [
+    [[1.447, 1.246, 0.042], [1.398, 1.24, 0.16], [1.273, 1.298, 0.31], [1.15, 1.414, 0.372]],
+    [[1.45, 1.296, 0.055], [1.403, 1.316, 0.182], [1.3, 1.373, 0.318], [1.148, 1.465, 0.381]],
+    [[1.416, 1.355, 0.098], [1.356, 1.39, 0.207], [1.236, 1.453, 0.32], [1.13, 1.497, 0.36]],
+  ];
+  const lens: Point[][] = [
+    [[1.459, 1.258, 0.062], [1.404, 1.256, 0.166], [1.284, 1.317, 0.305], [1.169, 1.421, 0.375]],
+    [[1.46, 1.294, 0.073], [1.414, 1.318, 0.178], [1.313, 1.37, 0.324], [1.16, 1.457, 0.385]],
+    [[1.432, 1.34, 0.106], [1.364, 1.373, 0.214], [1.259, 1.438, 0.317], [1.151, 1.48, 0.369]],
+  ];
+  assembly.add(
+    shell(bezel, materials.black, `headlight-bezel-${side}`, side),
+    shell(lens, materials.lamp, `headlight-lens-${side}`, side),
+    trim(lens[0], 0.008, materials.led, `headlight-daylight-${side}`, side),
+    trim([[1.442, 1.266, 0.12], [1.399, 1.301, 0.21], [1.292, 1.383, 0.325]], 0.005, materials.cast, `lamp-reflector-${side}`, side),
+  );
+}
 
-  const intake = frontFaceShape([
-    [-0.105, 0.11], [0, -0.07], [0.105, 0.11], [0.055, 0.16], [0, 0.055], [-0.055, 0.16],
-  ], materials.black, "front-v-intake", 1.435, 1.14);
-  assembly.add(intake);
+function addNose(assembly: THREE.Group, materials: DaytonaMaterials) {
+  const lights = subgroup(assembly, "headlight-system");
+  const mirrors = subgroup(assembly, "mirror-system");
+  for (const side of [-1, 1]) {
+    assembly.add(shell([
+      [[1.435, 1.24, 0], [1.395, 1.245, 0.14], [1.29, 1.32, 0.3], [1.15, 1.42, 0.354]],
+      [[1.406, 1.34, 0], [1.35, 1.355, 0.165], [1.24, 1.411, 0.312], [1.11, 1.49, 0.36]],
+      [[1.27, 1.49, 0], [1.215, 1.51, 0.16], [1.14, 1.54, 0.28], [1.04, 1.54, 0.33]],
+      [[1.04, 1.65, 0], [0.99, 1.66, 0.15], [0.93, 1.64, 0.215], [0.85, 1.48, 0.29]],
+    ], materials.wine, `front-cowl-${side}`, side));
+    assembly.add(shell([
+      [[1.435, 1.24, 0], [1.395, 1.245, 0.14], [1.29, 1.32, 0.3], [1.15, 1.42, 0.354]],
+      [[1.31, 1.207, 0], [1.3, 1.21, 0.14], [1.22, 1.25, 0.3], [1.08, 1.38, 0.369]],
+      [[0.97, 1.26, 0], [0.98, 1.255, 0.16], [0.89, 1.26, 0.31], [0.85, 1.48, 0.29]],
+    ], materials.black, `nose-undertray-${side}`, side));
+    assembly.add(shell([
+      [[1.15, 1.42, 0.354], [1.11, 1.49, 0.36], [1.04, 1.54, 0.33], [0.85, 1.48, 0.29]],
+      [[1.08, 1.38, 0.369], [1.012, 1.388, 0.35], [0.933, 1.387, 0.326], [0.852, 1.404, 0.289]],
+      [[0.89, 1.26, 0.31], [0.856, 1.292, 0.307], [0.837, 1.335, 0.302], [0.826, 1.375, 0.297]],
+    ], materials.wineDark, `nose-cheek-${side}`, side));
+    addLights(lights, materials, side);
+    mirrors.add(trim([[1.05, 1.61, 0.18], [1.04, 1.69, 0.253], [0.99, 1.773, 0.55]], 0.018, materials.black, `mirror-stem-${side}`, side));
+    const mirror = namedMesh(new THREE.SphereGeometry(1, 20, 12), materials.black, `mirror-${side}`);
+    mirror.scale.set(0.067, 0.069, 0.131);
+    mirror.rotation.x = -side * 0.19;
+    mirror.position.set(0.979, 1.8, side * 0.616);
+    mirrors.add(mirror);
+    assembly.add(trim([[1.08, 1.58, 0.157], [0.924, 1.66, 0.205], [0.765, 1.887, 0.245]], 0.005, materials.darkMetal, `screen-rail-${side}`, side));
+    const reflector = namedMesh(new THREE.SphereGeometry(1, 20, 12), materials.steel, `mirror-glass-${side}`);
+    reflector.position.copy(mirror.position);
+    reflector.position.x -= 0.046;
+    reflector.scale.set(0.023, 0.055, 0.108);
+    reflector.rotation.copy(mirror.rotation);
+    mirrors.add(reflector);
+  }
+  assembly.add(shell([
+    [[1.416, 1.363, -0.012], [1.425, 1.349, 0], [1.416, 1.363, 0.012]],
+    [[1.363, 1.434, -0.062], [1.365, 1.427, 0], [1.363, 1.434, 0.062]],
+    [[1.299, 1.51, -0.107], [1.311, 1.495, 0], [1.299, 1.51, 0.107]],
+  ], materials.black, "front-v-intake"));
+  assembly.add(trim([[1.299, 1.51, -0.107], [1.365, 1.434, -0.062], [1.425, 1.349, 0], [1.365, 1.434, 0.062], [1.299, 1.51, 0.107]], 0.008, materials.darkMetal, "intake-bevel"));
+  assembly.add(trim([[0.765, 1.887, -0.245], [0.82, 1.968, 0], [0.765, 1.887, 0.245]], 0.004, materials.cast, "screen-lip"));
+  assembly.add(shell([
+    [[1.08, 1.58, -0.157], [1.297, 1.487, 0], [1.08, 1.58, 0.157]],
+    [[0.924, 1.66, -0.205], [1.14, 1.685, 0], [0.924, 1.66, 0.205]],
+    [[0.765, 1.887, -0.245], [0.82, 1.968, 0], [0.765, 1.887, 0.245]],
+  ], materials.glass, "windscreen"));
+}
 
-  const brow = frontFaceShape([
-    [-0.33, 0.16], [-0.18, 0.245], [0, 0.275], [0.18, 0.245], [0.33, 0.16],
-    [0.29, 0.12], [0.12, 0.17], [0, 0.19], [-0.12, 0.17], [-0.29, 0.12],
-  ], materials.wine, "headlight-brow", 1.448, 1.12);
-  assembly.add(brow);
-
-  [
-    [[-0.325, 0.045], [-0.08, -0.052], [-0.022, 0.062], [-0.112, 0.177], [-0.325, 0.148]],
-    [[0.022, 0.062], [0.08, -0.052], [0.325, 0.045], [0.325, 0.148], [0.112, 0.177]],
-  ].forEach((points, index) => assembly.add(frontFaceShape(points as Array<[number, number]>, materials.black, `headlight-bezel-${index}`, 1.452, 1.12)));
-  [
-    [[-0.29, 0.06], [-0.07, -0.025], [-0.025, 0.065], [-0.12, 0.16], [-0.29, 0.135]],
-    [[0.025, 0.065], [0.07, -0.025], [0.29, 0.06], [0.29, 0.135], [0.12, 0.16]],
-  ].forEach((points, index) => assembly.add(frontFaceShape(points as Array<[number, number]>, materials.lamp, `headlight-${index}`, 1.458, 1.12)));
-
-  [
-    [[-0.31, -0.11], [-0.21, -0.47], [-0.06, -0.45], [-0.105, -0.09]],
-    [[0.06, -0.45], [0.21, -0.47], [0.31, -0.11], [0.105, -0.09]],
-  ].forEach((points, index) => assembly.add(frontFaceShape(points as Array<[number, number]>, materials.black, `front-lower-intake-shadow-${index}`, 1.405, 1.03)));
-
+function addTank(assembly: THREE.Group, materials: DaytonaMaterials) {
   const tank = namedMesh(loftGeometry([
-    { x: -0.65, y: 1.36, top: 0.11, bottom: 0.1, width: 0.23 },
-    { x: -0.4, y: 1.39, top: 0.2, bottom: 0.14, width: 0.29 },
-    { x: -0.08, y: 1.4, top: 0.23, bottom: 0.17, width: 0.34 },
-    { x: 0.24, y: 1.36, top: 0.17, bottom: 0.14, width: 0.3 },
-    { x: 0.4, y: 1.3, top: 0.08, bottom: 0.08, width: 0.22 },
-  ], 40), materials.wine, "fuel-tank");
-  tank.rotation.z = -0.015;
+    { x: -0.313, y: 1.44, top: 0.024, bottom: 0.055, width: 0.15 },
+    { x: -0.225, y: 1.462, top: 0.128, bottom: 0.09, width: 0.232 },
+    { x: -0.092, y: 1.5, top: 0.193, bottom: 0.15, width: 0.315 },
+    { x: 0.055, y: 1.515, top: 0.196, bottom: 0.16, width: 0.376 },
+    { x: 0.21, y: 1.51, top: 0.176, bottom: 0.142, width: 0.395 },
+    { x: 0.39, y: 1.493, top: 0.133, bottom: 0.101, width: 0.34 },
+    { x: 0.522, y: 1.48, top: 0.093, bottom: 0.063, width: 0.245 },
+    { x: 0.59, y: 1.46, top: 0.031, bottom: 0.032, width: 0.138 },
+  ], 48), materials.wine, "fuel-tank");
   assembly.add(tank);
+  for (const side of [-1, 1]) {
+    addSurfaceDetail(assembly, lettering([tank], "TRIUMPH", side, 0.202, 1.601, 0.185, 0.052, -0.18));
+    assembly.add(shell([
+      [[-0.272, 1.462, 0.194], [-0.106, 1.581, 0.281], [0.132, 1.574, 0.36], [0.395, 1.496, 0.31]],
+      [[-0.205, 1.448, 0.209], [-0.075, 1.512, 0.302], [0.127, 1.478, 0.37], [0.313, 1.461, 0.337]],
+      [[-0.173, 1.418, 0.206], [-0.04, 1.389, 0.273], [0.11, 1.373, 0.263], [0.217, 1.397, 0.254]],
+    ], materials.wineDark, `tank-scallop-${side}`, side));
+  }
+  const cap = namedMesh(new THREE.CylinderGeometry(0.09, 0.095, 0.018, 40), materials.cast, "fuel-cap");
+  cap.position.set(0.087, 1.706, 0);
+  cap.rotation.z = -0.074;
+  assembly.add(cap);
+  const lock = namedMesh(new THREE.CylinderGeometry(0.062, 0.062, 0.02, 32), materials.darkMetal, "fuel-lock");
+  lock.position.copy(cap.position);
+  lock.rotation.copy(cap.rotation);
+  addSurfaceDetail(assembly, lock);
+}
 
-  const fuelCap = namedMesh(new THREE.CylinderGeometry(0.096, 0.096, 0.016, 42), materials.darkMetal, "fuel-cap");
-  fuelCap.position.set(-0.14, 1.61, 0);
-  assembly.add(fuelCap);
-  const fuelCapRing = namedMesh(new THREE.TorusGeometry(0.096, 0.006, 8, 36), materials.steel, "fuel-cap-ring");
-  fuelCapRing.rotation.x = Math.PI / 2;
-  fuelCapRing.position.set(-0.14, 1.62, 0);
-  assembly.add(fuelCapRing);
-  [-1, 1].forEach((side) => {
-    addSurfaceDetail(assembly, sideSeam([[-0.56, 1.42], [-0.22, 1.53], [0.2, 1.45]], side, 0.245, materials.wineDark, `tank-knee-crease-${side}`, 0.008));
-    const kneeScallop = extrudedPanel([
-      [-0.53, 1.21], [-0.21, 1.28], [0.16, 1.22], [0.01, 1.12], [-0.43, 1.08],
-    ], 0.014, materials.wineDark, `tank-knee-scallop-${side}`, 0.004);
-    kneeScallop.position.z = side * 0.345;
-    addSurfaceDetail(assembly, kneeScallop);
+function addFairing(assembly: THREE.Group, materials: DaytonaMaterials, side: number) {
+  const upper = extrudedPanel([
+    [0.232, 1.35], [0.337, 1.397], [0.82, 1.45], [1.105, 1.522],
+    [1.17, 1.41], [1.287, 1.32], [1.316, 1.225], [1.17, 1.199],
+    [0.774, 0.85], [0.61, 0.65], [0.375, 0.734], [0.216, 0.918],
+    [0.808, 1.163], [0.376, 1.29],
+  ], 0.03, materials.wine, `upper-fairing-${side}`, 0.007);
+  const surface = upper.geometry.attributes.position;
+  for (let i = 0; i < surface.count; i++) {
+    const x = surface.getX(i);
+    const y = surface.getY(i);
+    const taper = Math.max(x - 1.03, 0) * 0.39 + Math.max(1 - y, 0) * 0.092;
+    surface.setZ(i, surface.getZ(i) + side * (0.385 - taper));
+  }
+  upper.geometry.computeVertexNormals();
+  assembly.add(upper);
+  const shoulder = shell([
+    [[0.236, 1.352, 0.394], [0.551, 1.311, 0.416], [0.98, 1.231, 0.401], [1.286, 1.227, 0.292]],
+    [[0.34, 1.394, 0.405], [0.624, 1.384, 0.429], [0.987, 1.346, 0.418], [1.289, 1.301, 0.291]],
+    [[0.51, 1.405, 0.38], [0.801, 1.443, 0.377], [1.1, 1.515, 0.35], [1.182, 1.399, 0.321]],
+  ], materials.wine, `fairing-shoulder-${side}`, side);
+  assembly.add(shoulder);
+  assembly.add(shell([
+    [[0.22, 0.919, 0.395], [0.52, 1.025, 0.416], [0.805, 1.163, 0.402]],
+    [[0.29, 0.834, 0.397], [0.621, 0.972, 0.429], [1.156, 1.204, 0.347]],
+    [[0.376, 0.731, 0.374], [0.605, 0.652, 0.366], [0.804, 0.875, 0.388]],
+  ], materials.wine, `fairing-chine-${side}`, side));
+  const vent = extrudedPanel([
+    [0.19, 0.966], [0.01, 1.126], [0.386, 1.283], [0.808, 1.163],
+    [0.65, 1.156], [0.4, 1.215], [0.078, 1.097],
+  ], 0.028, materials.wineDark, `duct-lip-${side}`, 0.005);
+  vent.position.z = side * 0.366;
+  assembly.add(vent);
+  const duct = extrudedPanel([[0.186, 0.921], [0.04, 1.106], [0.4, 1.249], [0.822, 1.16]], 0.05, materials.black, `air-duct-${side}`);
+  duct.position.z = side * 0.31;
+  assembly.add(duct);
+  assembly.add(
+    trim([[0.19, 0.928, 0.38], [0.412, 1.033, 0.392], [0.787, 1.161, 0.39]], 0.026, materials.darkMetal, `intake-channel-${side}`, side),
+    trim([[0.21, 0.916, 0.402], [0.442, 1.028, 0.411], [0.795, 1.16, 0.406]], 0.005, materials.cast, `intake-edge-${side}`, side),
+    trim([[0.803, 1.07, 0.375], [0.818, 1.07, 0.503]], 0.013, materials.black, `blinker-stalk-${side}`, side),
+  );
+  const signal = namedMesh(new THREE.SphereGeometry(0.023, 12, 8), materials.orangeLamp, `front-signal-${side}`);
+  signal.scale.set(1.19, 0.7, 1.98);
+  signal.position.set(0.818, 1.07, side * 0.502);
+  assembly.add(signal);
+  const lower = extrudedPanel([
+    [0.375, 0.734], [0.61, 0.65], [0.604, 0.248], [-0.24, 0.385],
+    [-0.33, 0.45], [-0.028, 0.546], [0.237, 0.533],
+  ], 0.028, materials.matte, `lower-fairing-${side}`, 0.006);
+  const base = lower.geometry.attributes.position;
+  for (let i = 0; i < base.count; i++) {
+    base.setZ(i, base.getZ(i) + side * (0.348 + (base.getY(i) - 0.66) * 0.36));
+  }
+  lower.geometry.computeVertexNormals();
+  assembly.add(lower);
+  addSurfaceDetail(assembly, lettering([upper, shoulder], "DAYTONA 660", side, 0.887, 1.308, 0.345, 0.062, -0.16));
+  addSurfaceDetail(assembly, lettering([lower], "660", side, 0.274, 0.428, 0.604, 0.111, -0.09));
+  for (const [i, x, y, z] of [[0, 0.342, 1.354, 0.409], [1, 0.817, 1.078, 0.401], [2, 0.563, 0.477, 0.307]]) {
+    addSurfaceDetail(assembly, sideFastener(x, y, side, z, materials.steel, `fairing-fastener-${side}-${i}`, 0.012));
+  }
+}
 
-    const tankSeatInfill = extrudedPanel([
-      [-0.86, 1.28], [-0.62, 1.35], [-0.37, 1.29], [-0.42, 1.18], [-0.73, 1.14], [-0.91, 1.19],
-    ], 0.014, materials.black, `tank-seat-black-infill-${side}`, 0.004);
-    tankSeatInfill.position.z = side * 0.352;
-    addSurfaceDetail(assembly, tankSeatInfill);
-  });
-
-  const upperFairingPoints: Array<[number, number]> = [
-    [-0.43, 1.11], [0.22, 1.3], [0.82, 1.29], [1.2, 1.07],
-    [1.14, 0.8], [0.82, 0.69], [0.28, 0.77], [-0.31, 0.84],
-  ];
-  const lowerFairingPoints: Array<[number, number]> = [
-    [0.24, 0.76], [0.55, 0.71], [0.9, 0.69], [1.13, 0.81],
-    [0.92, 0.46], [0.56, 0.32], [0.25, 0.4],
-  ];
-  const insetPoints: Array<[number, number]> = [
-    [-0.18, 1.04], [0.18, 1.17], [0.61, 1.13], [0.38, 0.99], [-0.12, 0.88],
-  ];
-  [-1, 1].forEach((side) => {
-    const upperPanel = extrudedPanel(upperFairingPoints, 0.075, side > 0 ? materials.wine : materials.wineDark, `upper-fairing-${side}`, 0.012);
-    upperPanel.position.z = side * 0.315;
-    assembly.add(upperPanel);
-    const lowerPanel = extrudedPanel(lowerFairingPoints, 0.065, side > 0 ? materials.wineDark : materials.wine, `lower-fairing-${side}`, 0.01);
-    lowerPanel.position.z = side * 0.305;
-    assembly.add(lowerPanel);
-    const inset = extrudedPanel(insetPoints, 0.018, materials.black, `fairing-inset-${side}`, 0.006);
-    inset.position.z = side * 0.362;
-    assembly.add(inset);
-    addSurfaceDetail(assembly, sideSeam([[-0.4, 1.08], [0.18, 1.24], [0.79, 1.19], [1.2, 1.02]], side, 0.366, materials.black, `upper-fairing-panel-gap-${side}`, 0.006));
-    addSurfaceDetail(assembly, sideSeam([[0.18, 0.78], [0.52, 0.72], [0.94, 0.78], [1.14, 0.93]], side, 0.356, materials.black, `lower-fairing-panel-gap-${side}`, 0.006));
-    addSurfaceDetail(assembly, sideSeam([[-0.08, 0.93], [0.34, 1.02], [0.65, 1.11]], side, 0.374, materials.darkMetal, `fairing-inset-upper-lip-${side}`, 0.012));
-    addSurfaceDetail(assembly, sideSeam([[-0.12, 1.04], [0.26, 1.15], [0.73, 1.1], [1.07, 0.97]], side, 0.394, materials.cast, `fairing-long-silver-trim-${side}`, 0.009));
-    const silverSlash = extrudedPanel([
-      [-0.05, 1.09], [0.24, 1.17], [0.67, 1.12], [0.58, 1.05], [0.2, 1.06], [-0.08, 1.01],
-    ], 0.014, materials.cast, `fairing-silver-slash-${side}`, 0.004);
-    silverSlash.position.z = side * 0.382;
-    addSurfaceDetail(assembly, silverSlash);
-    const lowerDuct = extrudedPanel([
-      [0.16, 0.62], [0.52, 0.63], [0.89, 0.72], [0.72, 0.55], [0.26, 0.5],
-    ], 0.016, materials.black, `lower-fairing-air-duct-${side}`, 0.004);
-    lowerDuct.position.z = side * 0.374;
-    addSurfaceDetail(assembly, lowerDuct);
-    const lowerGraphic = textDecal("660", 0.43, side, 0.5, 0.47, `lower-660-decal-${side}`);
-    lowerGraphic.position.z = side * 0.387;
-    addSurfaceDetail(assembly, lowerGraphic);
-    assembly.add(textDecal("DAYTONA 660", 0.46, side, 1.15, 0.38, `daytona-decal-${side}`));
-    assembly.add(textDecal("TRIUMPH", 0.28, side, 1.52, -0.05, `tank-decal-${side}`));
-    [
-      [-0.33, 0.88], [0.05, 1.16], [0.72, 1.18], [0.86, 0.74], [1.08, 0.91],
-    ].forEach(([x, y], index) => addSurfaceDetail(assembly, sideFastener(x, y, side, 0.389, materials.darkMetal, `fairing-fastener-${side}-${index}`, 0.018)));
-    const sideLamp = extrudedPanel([
-      [1.25, 1.18], [1.42, 1.15], [1.4, 1.21], [1.29, 1.24],
-    ], 0.01, materials.lamp, `headlight-side-${side}`, 0.002);
-    sideLamp.position.z = side * 0.324;
-    assembly.add(sideLamp);
-    const screenSide = extrudedPanel([
-      [0.63, 1.43], [0.78, 1.61], [0.97, 1.68], [1.13, 1.48],
-    ], 0.008, materials.glass, `windscreen-side-${side}`, 0);
-    screenSide.position.z = side * 0.215;
-    assembly.add(screenSide);
-  });
-
-  const belly = extrudedPanel([
-    [-0.42, 0.3], [0.38, 0.22], [0.92, 0.42], [0.73, 0.58], [-0.34, 0.5],
-  ], 0.48, materials.matte, "belly-pan", 0.012);
-  assembly.add(belly);
-  addMirroredSideDetail(assembly, [[-0.3, 0.41], [0.16, 0.35], [0.74, 0.48]], 0.245, materials.cast, "belly-pan-silver-rib", 0.01);
-
-  const tail = namedMesh(loftGeometry([
-    { x: -1.62, y: 1.29, top: 0.07, bottom: 0.055, width: 0.075 },
-    { x: -1.38, y: 1.34, top: 0.14, bottom: 0.09, width: 0.18 },
-    { x: -1.05, y: 1.4, top: 0.14, bottom: 0.12, width: 0.25 },
-    { x: -0.72, y: 1.37, top: 0.1, bottom: 0.08, width: 0.27 },
-  ], 32), materials.wine, "tail-cowl");
-  assembly.add(tail);
-  addMirroredSideDetail(assembly, [[-1.58, 1.34], [-1.3, 1.42], [-0.86, 1.4], [-0.72, 1.34]], 0.235, materials.wineDark, "tail-cowl-side-crease", 0.007);
-
-  const riderSeat = namedMesh(loftGeometry([
-    { x: -1.0, y: 1.4, top: 0.08, bottom: 0.04, width: 0.23 },
-    { x: -0.76, y: 1.43, top: 0.08, bottom: 0.05, width: 0.28 },
-    { x: -0.48, y: 1.39, top: 0.055, bottom: 0.045, width: 0.29 },
-  ], 28), materials.matte, "rider-seat");
-  assembly.add(riderSeat);
-  addMirroredSideDetail(assembly, [[-0.96, 1.46], [-0.73, 1.49], [-0.48, 1.43]], 0.26, materials.black, "rider-seat-edge-seam", 0.008);
-  const pillionSeat = namedMesh(loftGeometry([
-    { x: -1.42, y: 1.39, top: 0.055, bottom: 0.035, width: 0.15 },
-    { x: -1.18, y: 1.46, top: 0.075, bottom: 0.04, width: 0.2 },
-    { x: -0.98, y: 1.46, top: 0.055, bottom: 0.035, width: 0.21 },
-  ], 24), materials.matte, "pillion-seat");
-  assembly.add(pillionSeat);
-  addMirroredSideDetail(assembly, [[-1.42, 1.42], [-1.2, 1.5], [-0.98, 1.48]], 0.19, materials.black, "pillion-seat-edge-seam", 0.007);
-
-  const windscreen = namedMesh(ribbonGeometry([
-    { x: 0.64, y: 1.43, width: 0.21, crown: 0.012 },
-    { x: 0.79, y: 1.59, width: 0.24, crown: 0.018 },
-    { x: 0.98, y: 1.67, width: 0.2, crown: 0.02 },
-    { x: 1.13, y: 1.47, width: 0.17, crown: 0.012 },
-  ], 16), materials.glass, "windscreen");
-  assembly.add(windscreen);
-  addMirroredSideDetail(assembly, [[0.63, 1.43], [0.8, 1.62], [1.05, 1.58], [1.13, 1.47]], 0.235, materials.black, "windscreen-rolled-edge", 0.006);
-
-  [-1, 1].forEach((side) => {
-    assembly.add(tubeBetween(
-      new THREE.Vector3(0.82, 1.55, side * 0.22),
-      new THREE.Vector3(0.76, 1.7, side * 0.5),
-      0.016,
-      materials.black,
-      `mirror-stem-${side}`,
-      10,
-    ));
-    const mirror = namedMesh(new THREE.SphereGeometry(0.12, 22, 14), materials.black, `mirror-${side}`);
-    mirror.scale.set(1.35, 0.52, 0.72);
-    mirror.position.set(0.74, 1.71, side * 0.55);
-    assembly.add(mirror);
-    const signal = namedMesh(new THREE.SphereGeometry(0.032, 14, 10), materials.orangeLamp, `front-signal-${side}`);
-    signal.scale.set(1.4, 0.55, 0.55);
-    signal.position.set(1.06, 1.16, side * 0.38);
-    assembly.add(signal);
-
-    const tailVent = extrudedPanel([
-      [-1.55, 1.26], [-1.33, 1.34], [-0.88, 1.33], [-0.96, 1.24], [-1.42, 1.19],
-    ], 0.014, materials.black, `tail-under-vent-${side}`, 0.004);
-    tailVent.position.z = side * 0.258;
-    addSurfaceDetail(assembly, tailVent);
-  });
-
-  const tailLamp = extrudedPanel([[-0.11, -0.025], [0.11, -0.025], [0.08, 0.025], [-0.08, 0.025]], 0.028, materials.tailLamp, "tail-light-strip", 0.004);
-  tailLamp.rotation.y = Math.PI / 2;
-  tailLamp.position.set(-1.625, 1.31, 0);
-  assembly.add(tailLamp);
+function addTail(assembly: THREE.Group, materials: DaytonaMaterials) {
+  assembly.add(shell([
+    [[-1.311, 1.572, -0.121], [-1.324, 1.568, 0], [-1.311, 1.572, 0.121]],
+    [[-1.268, 1.509, -0.082], [-1.299, 1.51, 0], [-1.268, 1.509, 0.082]],
+    [[-1.217, 1.457, -0.03], [-1.239, 1.45, 0], [-1.217, 1.457, 0.03]],
+  ], materials.tailLamp, "tail-light-strip"));
+  assembly.add(namedMesh(loftGeometry([
+    { x: -1.304, y: 1.567, top: 0.026, bottom: 0.02, width: 0.068 },
+    { x: -1.195, y: 1.52, top: 0.081, bottom: 0.071, width: 0.176 },
+    { x: -0.94, y: 1.422, top: 0.115, bottom: 0.125, width: 0.226 },
+    { x: -0.73, y: 1.303, top: 0.076, bottom: 0.107, width: 0.26 },
+    { x: -0.497, y: 1.25, top: 0.07, bottom: 0.155, width: 0.24 },
+    { x: -0.18, y: 1.319, top: 0.065, bottom: 0.173, width: 0.209 },
+    { x: 0.12, y: 1.34, top: 0.047, bottom: 0.092, width: 0.235 },
+  ]), materials.black, "tail-cowl"));
+  const seats = subgroup(assembly, "seat-system");
+  seats.add(namedMesh(loftGeometry([
+    { x: -1.31, y: 1.603, top: 0.027, bottom: 0.022, width: 0.1 },
+    { x: -1.223, y: 1.6, top: 0.044, bottom: 0.03, width: 0.173 },
+    { x: -0.945, y: 1.564, top: 0.055, bottom: 0.042, width: 0.222 },
+    { x: -0.847, y: 1.522, top: 0.083, bottom: 0.047, width: 0.207 },
+    { x: -0.795, y: 1.48, top: 0.039, bottom: 0.025, width: 0.18 },
+  ]), materials.matte, "pillion-seat"));
+  seats.add(namedMesh(loftGeometry([
+    { x: -0.918, y: 1.477, top: 0.037, bottom: 0.04, width: 0.196 },
+    { x: -0.8, y: 1.413, top: 0.084, bottom: 0.057, width: 0.235 },
+    { x: -0.624, y: 1.34, top: 0.085, bottom: 0.058, width: 0.264 },
+    { x: -0.48, y: 1.334, top: 0.071, bottom: 0.058, width: 0.257 },
+    { x: -0.31, y: 1.369, top: 0.059, bottom: 0.052, width: 0.222 },
+    { x: -0.149, y: 1.402, top: 0.036, bottom: 0.035, width: 0.195 },
+  ]), materials.matte, "rider-seat"));
 }
 
 function addRearAssembly(assembly: THREE.Group, materials: DaytonaMaterials) {
-  const wheel = createWheel(-1.18, 0.46, materials, "rear-wheel");
+  const wheel = createWheel(-1.18, 0.303, materials, "rear-wheel");
   assembly.add(wheel);
+  const swingarm = subgroup(assembly, "swingarm");
   [-1, 1].forEach((side) => {
-    assembly.add(
+    swingarm.add(
       tubeBetween(new THREE.Vector3(-0.35, 0.75, side * 0.27), new THREE.Vector3(-1.18, 0.55, side * 0.22), 0.06, materials.darkMetal, `swingarm-upper-${side}`, 16),
       tubeBetween(new THREE.Vector3(-0.34, 0.59, side * 0.27), new THREE.Vector3(-1.18, 0.48, side * 0.22), 0.048, materials.darkMetal, `swingarm-lower-${side}`, 16),
     );
@@ -805,14 +891,24 @@ function addRearAssembly(assembly: THREE.Group, materials: DaytonaMaterials) {
       [-0.46, 0.72], [-0.72, 0.65], [-1.23, 0.56], [-1.28, 0.47], [-0.68, 0.49], [-0.36, 0.58],
     ], 0.03, materials.darkMetal, `swingarm-broad-side-plate-${side}`, 0.008);
     swingarmPlate.position.z = side * 0.294;
-    addSurfaceDetail(assembly, swingarmPlate);
+    addSurfaceDetail(swingarm, swingarmPlate);
   });
-  assembly.add(tubeBetween(new THREE.Vector3(-0.45, 0.78, 0), new THREE.Vector3(-0.68, 1.18, 0), 0.045, materials.gold, "rear-shock", 16));
+  assembly.add(tubeBetween(new THREE.Vector3(-0.45, 0.78, 0), new THREE.Vector3(-0.68, 1.18, 0), 0.045, materials.steel, "rear-shock", 16));
 
+  const spring: Point[] = [];
+  for (let i = 0; i <= 104; i++) {
+    const t = i / 104;
+    const angle = t * Math.PI * 16;
+    const offset = 0.075 * Math.cos(angle);
+    spring.push([-0.47 - 0.18 * t + offset, 0.815 + 0.313 * t + 0.575 * offset, 0.085 * Math.sin(angle)]);
+  }
+  assembly.add(trim(spring, 0.014, materials.wine, "shock-spring"));
+
+  const drive = subgroup(assembly, "drivetrain");
   const sprocket = namedMesh(new THREE.CylinderGeometry(0.21, 0.21, 0.025, 40), materials.steel, "rear-sprocket");
   sprocket.rotation.x = Math.PI / 2;
-  sprocket.position.set(-1.18, 0.52, 0.25);
-  assembly.add(sprocket);
+  sprocket.position.set(-1.18, 0.53, -0.204);
+  drive.add(sprocket);
   const sprocketTeeth = new THREE.InstancedMesh(new THREE.BoxGeometry(0.026, 0.012, 0.024), materials.steel, 24);
   sprocketTeeth.name = "rear-sprocket-teeth";
   const sprocketMatrix = new THREE.Matrix4();
@@ -821,76 +917,121 @@ function addRearAssembly(assembly: THREE.Group, materials: DaytonaMaterials) {
     const angle = (index / 24) * Math.PI * 2;
     sprocketQuaternion.setFromAxisAngle(new THREE.Vector3(0, 0, 1), angle);
     sprocketMatrix.compose(
-      new THREE.Vector3(-1.18 + Math.cos(angle) * 0.226, 0.52 + Math.sin(angle) * 0.226, 0.25),
+      new THREE.Vector3(-1.18 + Math.cos(angle) * 0.226, 0.53 + Math.sin(angle) * 0.226, -0.204),
       sprocketQuaternion,
       new THREE.Vector3(1, 1, 1),
     );
     sprocketTeeth.setMatrixAt(index, sprocketMatrix);
   }
   sprocketTeeth.instanceMatrix.needsUpdate = true;
-  addSurfaceDetail(assembly, sprocketTeeth);
+  addSurfaceDetail(drive, sprocketTeeth);
   const frontSprocket = namedMesh(new THREE.CylinderGeometry(0.1, 0.1, 0.03, 28), materials.darkMetal, "front-sprocket");
   frontSprocket.rotation.x = Math.PI / 2;
-  frontSprocket.position.set(-0.28, 0.56, 0.25);
-  assembly.add(frontSprocket);
-  assembly.add(
-    tubeBetween(new THREE.Vector3(-1.18, 0.67, 0.27), new THREE.Vector3(-0.28, 0.64, 0.27), 0.013, materials.steel, "chain-top", 8),
-    tubeBetween(new THREE.Vector3(-1.18, 0.38, 0.27), new THREE.Vector3(-0.28, 0.48, 0.27), 0.013, materials.steel, "chain-bottom", 8),
+  frontSprocket.position.set(-0.28, 0.56, -0.204);
+  drive.add(frontSprocket);
+  drive.add(
+    tubeBetween(new THREE.Vector3(-1.18, 0.67, -0.215), new THREE.Vector3(-0.28, 0.64, -0.215), 0.013, materials.steel, "chain-top", 8),
+    tubeBetween(new THREE.Vector3(-1.18, 0.38, -0.215), new THREE.Vector3(-0.28, 0.48, -0.215), 0.013, materials.steel, "chain-bottom", 8),
   );
   const chainLinks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.048, 0.017, 0.012), materials.darkMetal, 34);
-  chainLinks.name = "chain-link-plates";
+  chainLinks.name = "chain-link-field";
   const chainMatrix = new THREE.Matrix4();
   const chainQuaternion = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -0.04);
   for (let index = 0; index < 17; index += 1) {
     const t = index / 16;
     chainMatrix.compose(
-      new THREE.Vector3(-1.16 + t * 0.86, 0.67 - t * 0.03, 0.292),
+      new THREE.Vector3(-1.16 + t * 0.86, 0.67 - t * 0.03, -0.224),
       chainQuaternion,
       new THREE.Vector3(1, 1, 1),
     );
     chainLinks.setMatrixAt(index, chainMatrix);
     chainMatrix.compose(
-      new THREE.Vector3(-1.16 + t * 0.86, 0.38 + t * 0.1, 0.292),
+      new THREE.Vector3(-1.16 + t * 0.86, 0.38 + t * 0.1, -0.224),
       chainQuaternion,
       new THREE.Vector3(1, 1, 1),
     );
     chainLinks.setMatrixAt(index + 17, chainMatrix);
   }
   chainLinks.instanceMatrix.needsUpdate = true;
-  addSurfaceDetail(assembly, chainLinks);
+  addSurfaceDetail(drive, chainLinks);
 
   const chainGuard = extrudedPanel([
     [-1.26, 0.8], [-0.96, 0.82], [-0.45, 0.71], [-0.48, 0.66], [-1.24, 0.73],
   ], 0.025, materials.black, "chain-guard", 0.006);
-  chainGuard.position.z = 0.31;
-  addSurfaceDetail(assembly, chainGuard);
+  chainGuard.position.z = -0.23;
+  addSurfaceDetail(drive, chainGuard);
 
   [-1, 1].forEach((side) => {
     const axleBlock = namedMesh(new THREE.BoxGeometry(0.13, 0.075, 0.045), materials.cast, `rear-axle-block-${side}`);
     axleBlock.position.set(-1.18, 0.52, side * 0.29);
     addSurfaceDetail(assembly, axleBlock);
+  });
+}
+
+function addPlate(assembly: THREE.Group, materials: DaytonaMaterials) {
+  assembly.add(
+    tubeBetween(new THREE.Vector3(-1.65, 1.25, 0), new THREE.Vector3(-1.76, 1.057, 0), 0.026, materials.black, "plate-bracket"),
+    tubeBetween(new THREE.Vector3(-1.64, 1.25, -0.222), new THREE.Vector3(-1.64, 1.25, 0.222), 0.014, materials.black, "indicator-bar"),
+  );
+  [-1, 1].forEach((side) => {
     const rearSignal = namedMesh(new THREE.SphereGeometry(0.032, 14, 10), materials.orangeLamp, `rear-signal-${side}`);
     rearSignal.scale.set(1.35, 0.55, 0.55);
-    rearSignal.position.set(-1.55, 1.16, side * 0.32);
+    rearSignal.position.set(-1.64, 1.25, side * 0.22);
     assembly.add(rearSignal);
   });
 
-  const plateHolder = tubeBetween(new THREE.Vector3(-1.45, 1.23, 0), new THREE.Vector3(-1.68, 0.82, 0), 0.018, materials.black, "plate-holder", 10);
+  const support = extrudedPanel([[-1.68, 1.24], [-1.163, 1.443], [-1.063, 1.332]], 0.085, materials.black, "tail-tidy", 0.004);
+  assembly.add(support);
+  const plateHolder = tubeBetween(new THREE.Vector3(-1.135, 1.47, 0), new THREE.Vector3(-1.65, 1.25, 0), 0.018, materials.black, "plate-holder", 10);
   assembly.add(plateHolder);
   [-1, 1].forEach((side) => {
     assembly.add(tubeBetween(
-      new THREE.Vector3(-1.44, 1.22, side * 0.08),
-      new THREE.Vector3(-1.68, 0.84, side * 0.13),
+      new THREE.Vector3(-1.135, 1.47, side * 0.08),
+      new THREE.Vector3(-1.65, 1.25, side * 0.13),
       0.01,
       materials.darkMetal,
       `plate-holder-side-rail-${side}`,
       8,
     ));
   });
-  const plate = namedMesh(new THREE.BoxGeometry(0.035, 0.19, 0.3), materials.black, "rear-number-plate");
-  plate.position.set(-1.68, 0.77, 0);
-  plate.rotation.z = -0.2;
+  const plate = namedMesh(new THREE.BoxGeometry(0.043, 0.259, 0.34), materials.black, "rear-number-plate");
+  plate.position.set(-1.76, 1.057, 0);
+  plate.rotation.z = -0.42;
   assembly.add(plate);
+}
+
+// Batch rigid siblings only. Keep pivots, transparent surfaces, and instanced
+// hardware separate so that selection and the assembly transforms stay intact.
+function batchRigidParts(parent: THREE.Group) {
+  const batches = new Map<string, THREE.Mesh[]>();
+  for (const child of parent.children) {
+    if (child instanceof THREE.Group) batchRigidParts(child);
+    if (!(child instanceof THREE.Mesh) || child instanceof THREE.InstancedMesh) continue;
+    if (Array.isArray(child.material) || child.material.transparent || child.name === "steering-head" || child.name.endsWith("-hub")) continue;
+    const key = [child.material.id, !!child.geometry.index, child.castShadow].join("-");
+    const batch = batches.get(key) ?? [];
+    batch.push(child);
+    batches.set(key, batch);
+  }
+  for (const meshes of batches.values()) {
+    if (meshes.length < 2) continue;
+    const geometries = meshes.map((mesh) => {
+      mesh.updateMatrix();
+      return mesh.geometry.clone().applyMatrix4(mesh.matrix);
+    });
+    const geometry = mergeGeometries(geometries);
+    geometries.forEach((item) => item.dispose());
+    if (!geometry) continue;
+    const first = meshes[0];
+    const batch = new THREE.Mesh(geometry, first.material);
+    batch.name = first.name;
+    batch.castShadow = first.castShadow;
+    batch.receiveShadow = first.receiveShadow;
+    batch.userData.members = meshes.map((mesh) => mesh.name);
+    batch.userData.explodeWithParent = true;
+    parent.remove(...meshes);
+    parent.add(batch);
+  }
 }
 
 export function createDaytona660Model(): Daytona660Model {
@@ -900,26 +1041,42 @@ export function createDaytona660Model(): Daytona660Model {
   root.userData.partRoot = true;
   root.userData.partLabel = "Triumph Daytona 660";
 
-  const front = makeAssembly("front-assembly", "前輪、前叉與操控", [0.42, 0.12, 0]);
-  const chassis = makeAssembly("chassis-assembly", "車架與冷卻系統", [0, 0.16, 0.34]);
-  const powertrain = makeAssembly("powertrain-assembly", "三缸引擎與排氣", [0, -0.2, -0.34]);
-  const bodywork = makeAssembly("bodywork-assembly", "Merlot 整流罩與座艙", [0, 0.42, 0]);
-  const rear = makeAssembly("rear-assembly", "後搖臂與傳動", [-0.42, 0.1, 0]);
-  const assemblies = [front, chassis, powertrain, bodywork, rear];
+  const front = makeAssembly("front-assembly", "前叉、土除與操控", [0.64, 0.35, -0.19]);
+  const wheel = makeAssembly("front-wheel-assembly", "前輪與雙碟盤", [1.26, 0, -0.45]);
+  const exhaust = makeAssembly("exhaust-system", "三合一排氣系統", [-0.94, 0, 0.95]);
+  const chassis = makeAssembly("chassis-frame", "車架與冷卻系統", [-0.42, 0.56, -0.36]);
+  const powertrain = makeAssembly("powertrain", "三缸引擎", [-0.12, 0.06, 0]);
+  const nose = makeAssembly("front-cowl", "車頭、雙燈與風鏡", [1.32, 1, 0]);
+  const tank = makeAssembly("tank-assembly", "油箱", [0, 1.265, 0]);
+  const left = makeAssembly("left-fairing", "左側整流罩", [-0.51, 0.84, -1.86]);
+  const right = makeAssembly("right-fairing", "右側整流罩", [1.32, 0.42, 1.43]);
+  const tail = makeAssembly("tail-cowl", "雙層坐墊與車尾", [-1.1, 1, 0]);
+  const rear = makeAssembly("rear-assembly", "後輪、搖臂與傳動", [-1.42, 0, 0.28]);
+  const assemblies = [wheel, front, chassis, powertrain, exhaust, nose, tank, left, right, tail, rear];
 
+  wheel.object.add(createWheel(1.22, 0.202, materials, "front-wheel"));
   addFrontAssembly(front.object, materials);
   addChassis(chassis.object, materials);
-  addPowertrain(powertrain.object, materials);
-  addBodywork(bodywork.object, materials);
+  addPowertrain(subgroup(powertrain.object, "engine-system"), exhaust.object, materials);
+  addNose(nose.object, materials);
+  addTank(tank.object, materials);
+  addFairing(left.object, materials, -1);
+  addFairing(right.object, materials, 1);
+  addTail(tail.object, materials);
+  addPlate(tail.object, materials);
   addRearAssembly(rear.object, materials);
-  assemblies.forEach((assembly) => root.add(assembly.object));
+  const body = subgroup(root, "bodywork");
+  const panels = subgroup(body, "fairing-shell");
+  panels.add(left.object, right.object);
+  body.add(nose.object, tank.object, tail.object);
+  root.add(wheel.object, front.object, chassis.object, powertrain.object, exhaust.object, rear.object);
 
   const footControls = new THREE.Group();
   footControls.name = "foot-controls";
   [-1, 1].forEach((side) => {
     footControls.add(tubeBetween(
-      new THREE.Vector3(-0.25, 0.5, side * 0.33),
-      new THREE.Vector3(-0.45, 0.4, side * 0.46),
+      new THREE.Vector3(-0.54, 0.58, side * 0.36),
+      new THREE.Vector3(-0.54, 0.58, side * 0.46),
       0.022,
       materials.cast,
       `footpeg-${side}`,
@@ -927,6 +1084,8 @@ export function createDaytona660Model(): Daytona660Model {
     ));
   });
   chassis.object.add(footControls);
+
+  batchRigidParts(root);
 
   const nodes: Record<string, THREE.Object3D> = {};
   const meshes: Record<string, THREE.Mesh> = {};
@@ -949,5 +1108,11 @@ export function createDaytona660Model(): Daytona660Model {
       "Hidden engine internals and micro labels are intentionally approximate.",
     ],
   };
-  return { root, assemblies };
+  function setExplosion(progress: number) {
+    const distance = THREE.MathUtils.clamp(progress, 0, 1);
+    for (const part of assemblies) {
+      part.object.position.copy(part.explodeOffset).multiplyScalar(distance);
+    }
+  }
+  return { root, assemblies, setExplosion };
 }
